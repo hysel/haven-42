@@ -401,7 +401,7 @@ def verify_static(policy: dict) -> None:
     )
     if workflow_text.count(download_artifact) != 3:
         raise PolicyError("reviewed-node24-download-artifact-not-pinned")
-    codeql_sha = "cdf488f595d80d6e07e03d4674febd5ab45fa938"
+    codeql_sha = "b96794f015dfd88f77b49b1c93e0fa7110f94c63"  # v4.38.0
     if (
         workflow_text.count(f"github/codeql-action/init@{codeql_sha}") != 1
         or workflow_text.count(f"github/codeql-action/analyze@{codeql_sha}") != 1
