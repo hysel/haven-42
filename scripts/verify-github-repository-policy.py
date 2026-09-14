@@ -76,6 +76,16 @@ def verify_workflow_safety(workflows: dict[str, str]) -> None:
     )
     if any(re.search(rf"(?m)^\s+{field}:\s*write\s*$", combined) for field in forbidden_permissions):
         raise PolicyError("workflow-write-permission-forbidden")
+    if "\n  actions: read\n" not in workflows["codeql.yml"].split("\njobs:\n", 1)[0]:
+        raise PolicyError("codeql-private-run-read-permission-missing")
+    wiki_job = dict(workflow_jobs(workflows["validate-pack.yml"], "validate-pack.yml"))["wiki"]
+    if (
+        wiki_job.count("GH_TOKEN: ${{ github.token }}") != 2
+        or wiki_job.count("-c credential.helper= -c 'credential.helper=!gh auth git-credential'") != 2
+        or wiki_job.count('GIT_TERMINAL_PROMPT: "0"') != 2
+        or "${{ secrets." in wiki_job
+    ):
+        raise PolicyError("wiki-ephemeral-read-authentication-missing")
     if any(marker in combined.lower() for marker in (
         "gh release create", "softprops/action-gh-release", "ncipollo/release-action",
     )):
@@ -446,6 +456,9 @@ def run_self_tests() -> int:
         for path in sorted((ROOT / ".github/workflows").glob("*.yml"))
     }
     cases = (
+        ("\n  actions: read\n", "\n", "codeql-private-run-read-permission-missing"),
+        ("GH_TOKEN: ${{ github.token }}", "GH_TOKEN: ${{ secrets.WIKI_TOKEN }}", "wiki-ephemeral-read-authentication-missing"),
+        ("-c credential.helper= -c 'credential.helper=!gh auth git-credential'", "", "wiki-ephemeral-read-authentication-missing"),
         ("cancel-in-progress: true", "cancel-in-progress: false", "workflow-concurrency-unbounded"),
         ("timeout-minutes: 10", "timeout-minutes: 0", "workflow-timeout-invalid"),
         ("persist-credentials: false", "persist-credentials: true", "checkout-credentials-persisted"),
