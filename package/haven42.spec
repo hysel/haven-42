@@ -58,7 +58,6 @@ resources = [
     ("config/web-research-native-query-transport.json", "config"),
     ("config/web-research-native-page-transport.json", "config"),
     ("config/web-research-page-foundation.json", "config"),
-    ("scripts/validate-web-research-query-adapter.py", "scripts"),
     ("package/resource-integrity.json", "package"),
 ]
 
@@ -73,7 +72,7 @@ a = Analysis(
         "windows_alpha_setup", "web_research_query_adapter",
         "web_research_native_transport", "web_research_native_page_transport",
         "web_research_general_transport",
-        "offline_research_page_text",
+        "offline_research_page_text", "unicodedata",
     ],
     hookspath=[],
     hooksconfig={},
@@ -95,6 +94,9 @@ if sys.platform == "win32":
             or Path(entry[0]).name.casefold() == "ucrtbase.dll"
         )
     ]
+# Freeze the reviewed adapter as application bytecode, not a loose source file.
+a.pure.append(("haven42_reviewed_web_query_adapter",
+               str(root / "scripts/validate-web-research-query-adapter.py"), "PYMODULE"))
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz,

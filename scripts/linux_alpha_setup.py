@@ -112,7 +112,9 @@ def _owned_root(path: Path, *, create: bool) -> Path:
     existed = path.exists()
     root = _safe_root(path, create=create)
     marker = root / OWNER_MARKER_NAME
-    if create and not existed:
+    # Match the portable archive's initially empty data directory. Never adopt
+    # a populated or linked directory, or write a marker during inspection.
+    if create and (not existed or not any(root.iterdir())):
         try:
             with marker.open("x", encoding="utf-8", newline="\n") as handle:
                 json.dump(OWNER_MARKER, handle, sort_keys=True)
@@ -717,8 +719,10 @@ class SetupCoordinator:
         state = "empty"
         if self.root.exists():
             try:
-                _owned_root(self.root, create=False)
-                state = "managed"
+                root = _safe_root(self.root, create=False)
+                if any(root.iterdir()):
+                    _owned_root(self.root, create=False)
+                    state = "managed"
             except SetupError:
                 state = "blocked-unrecognized"
         return {

@@ -77,6 +77,18 @@ above — this section adds the specific safety mechanics for this multi-session
 
 ## Merge/CI failure handling
 
+- Tester packages are distribution artifacts, not developer evidence packets. Share
+  only the application folder and required runtime assets/notices; keep source
+  exports, build reports, and CI evidence separate from the user download.
+- Validate the exact extracted archive on a fresh data directory before sharing it.
+  Exercise real welcome actions through setup planning before injecting fixtures;
+  source-only tests and tests of the pre-archive build directory are insufficient.
+- Preserve the approved design. Bug fixes must not introduce incidental navigation,
+  layout, or workflow changes. Evidence recommendations must not become arbitrary
+  runtime usability blockers; retain consent, data protection, and integrity checks.
+- A failure to advance through first-run setup blocks distribution, even for alpha
+  tester builds. Keep the issue open until the replacement has been verified.
+
 - Treat required checks as evidence for one exact commit SHA. A green result from an
   earlier head does not carry forward after a branch update, rebase, or merge from the
   target branch.

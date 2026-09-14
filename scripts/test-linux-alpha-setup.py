@@ -146,6 +146,17 @@ def main() -> None:
         refused(lambda: MODULE._owned_root(unknown, create=False), "unowned-portable-data-root")
         checks += 1
 
+        assert not list(unknown.iterdir())
+        assert MODULE.SetupCoordinator("b" * 32, state_root=unknown).storage_status()["managedComponentsState"] == "empty"
+        assert not list(unknown.iterdir())
+        assert MODULE._owned_root(unknown, create=True) == unknown
+        populated = base / "populated"
+        populated.mkdir()
+        (populated / "keep.txt").write_text("owner data", encoding="utf-8")
+        refused(lambda: MODULE._owned_root(populated, create=True), "unowned-portable-data-root")
+        assert (populated / "keep.txt").read_text(encoding="utf-8") == "owner data"
+        checks += 4
+
         coordinator = MODULE.SetupCoordinator("b" * 32, state_root=base / "portable")
         status = coordinator.register_plan(value)
         assert status["kind"] == "linux-alpha-setup-progress"

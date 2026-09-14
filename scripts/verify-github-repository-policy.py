@@ -88,15 +88,20 @@ def verify_workflow_safety(workflows: dict[str, str]) -> None:
             text,
         )
     ]
-    if len(upload_blocks) != 7:
+    if len(upload_blocks) != 8:
         raise PolicyError("unexpected-artifact-upload-count")
     macos_uploads = [block for block in upload_blocks if "name: haven42-macos-arm64-alpha2-unsigned-app" in block]
     package_uploads = [block for block in upload_blocks if "unsigned-development" in block and block not in macos_uploads]
     report_uploads = [block for block in upload_blocks if "alpha-usage-report" in block]
-    candidate_uploads = [block for block in upload_blocks if "alpha2-" in block and block not in macos_uploads]
+    candidate_uploads = [block for block in upload_blocks if "alpha2-" in block and block not in macos_uploads and "name: Haven42-Windows-test-app" not in block]
     signing_uploads = [block for block in upload_blocks if "signing-request" in block or "signed-native-validation-candidate" in block]
+    user_uploads = [block for block in upload_blocks if "name: Haven42-Windows-test-app" in block]
     if (
         len(package_uploads) != 1
+        or len(user_uploads) != 1
+        or any(not re.search(r"(?m)^\s+path:\s*dist/windows-user-download/\s*$", block) for block in user_uploads)
+        or any(not re.search(r"(?m)^\s+retention-days:\s*30\s*$", block) for block in user_uploads)
+        or any(not re.search(r"(?m)^\s+if-no-files-found:\s*error\s*$", block) for block in user_uploads)
         or len(report_uploads) != 1
         or len(candidate_uploads) != 2
         or len(signing_uploads) != 2
@@ -346,7 +351,7 @@ def verify_static(policy: dict) -> None:
     upload_artifact = (
         "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
     )
-    if workflow_text.count(upload_artifact) != 7:
+    if workflow_text.count(upload_artifact) != 8:
         raise PolicyError("reviewed-node24-upload-artifact-not-pinned")
     setup_python = (
         "actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97"
@@ -446,6 +451,7 @@ def run_self_tests() -> int:
         for path in sorted((ROOT / ".github/workflows").glob("*.yml"))
     }
     cases = (
+        ("path: dist/windows-user-download/", "path: ./", "unsafe-artifact-upload-policy"),
         ("cancel-in-progress: true", "cancel-in-progress: false", "workflow-concurrency-unbounded"),
         ("timeout-minutes: 10", "timeout-minutes: 0", "workflow-timeout-invalid"),
         ("persist-credentials: false", "persist-credentials: true", "checkout-credentials-persisted"),

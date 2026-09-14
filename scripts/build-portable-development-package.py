@@ -66,7 +66,6 @@ RESOURCE_PATHS = (
     "config/web-research-native-query-transport.json",
     "config/web-research-native-page-transport.json",
     "config/web-research-page-foundation.json",
-    "scripts/validate-web-research-query-adapter.py",
 )
 ALLOWED_PACKAGE_ENTRIES = {
     "haven42",

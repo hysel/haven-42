@@ -180,11 +180,6 @@
       "path": "config/web-research-page-foundation.json",
       "sha256": "b96f2f6a428f89f65b456b3329668345f116ec7cb38052c6c39b67647ea51d12",
       "sizeBytes": 1008
-    },
-    {
-      "path": "scripts/validate-web-research-query-adapter.py",
-      "sha256": "4db60a0de51eff87e7106a2b130ee8c2c1aeecf6acb59bb3a6e0b883432dd741",
-      "sizeBytes": 10160
     }
   ],
   "schemaVersion": 1

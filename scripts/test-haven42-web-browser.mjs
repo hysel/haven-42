@@ -303,6 +303,7 @@ class Cdp {
 async function trustedClick(cdp, selector) {
   const point = await cdp.evaluate(`(() => {
     const element = document.querySelector(${JSON.stringify(selector)});
+    element.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
     const rect = element.getBoundingClientRect();
     return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
   })()`);
@@ -507,6 +508,27 @@ try {
   }
   checks += 2;
   trace("welcome-verified");
+
+  // Exercise the real first-run handler before injecting any setup fixtures.
+  if (process.env.HAVEN42_TEST_WELCOME_KEYBOARD === '1') {
+    await cdp.evaluate("document.querySelector('#wizard-guided').focus()");
+    await cdp.call('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r'});
+    await cdp.call('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
+  } else {
+    await trustedClick(cdp, '#wizard-guided');
+  }
+  await waitFor(() => cdp.evaluate("state.readinessRequestId > 0 && document.querySelector('#wizard-scan-status').textContent !== '' && !document.querySelector('#wizard-scan-status').textContent.startsWith('Checking ' )"), 60000);
+  const firstRunStatus = await cdp.evaluate("document.querySelector('#wizard-scan-status').textContent");
+  if (firstRunStatus !== "Check complete. Nothing was installed, downloaded, or saved.") {
+    throw new Error(`real-first-run-failed:${firstRunStatus}`);
+  }
+  checks += 1;
+  await trustedClick(cdp, '#wizard-readiness-back');
+  await trustedClick(cdp, '#wizard-existing');
+  const existingVisible = await cdp.evaluate("!document.querySelector('#wizard-connection-form').closest('[data-wizard-step]').classList.contains('hidden')");
+  if (!existingVisible) throw new Error('welcome-existing-provider-unreachable');
+  checks += 1;
+  await cdp.evaluate("showWizardStep('welcome')");
 
   const removedTechnical = await cdp.evaluate(`({
     navigation: !document.querySelector('#assurance-nav'),

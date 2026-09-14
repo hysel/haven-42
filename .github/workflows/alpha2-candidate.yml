@@ -38,6 +38,7 @@ jobs:
             builder: scripts/build-windows-alpha2-candidate.py
             python_asset: python-3.14.6-win32-x64.zip
             python_sha256: dc722964ab28f81f6a0c753ee960871f045d363568f4fb7626cc02c1e0caa1e9
+            archive: haven42-0.4.0-alpha.2-windows-x64-unsigned.zip
           - os: ubuntu-24.04
             label: Linux
             platform: linux-x64
@@ -45,6 +46,7 @@ jobs:
             builder: scripts/build-linux-alpha2-candidate.py
             python_asset: python-3.14.6-linux-24.04-x64.tar.gz
             python_sha256: 29dc7f3887a430fe7a0005fee4732b00be1bbed5bf21aa1e43f8d947eb1b9f61
+            archive: haven42-0.4.0-alpha.2-linux-x64-unsigned.tar.gz
 
     steps:
       - name: Checkout exact source without credentials
@@ -90,6 +92,9 @@ jobs:
       - name: Reverify exact Alpha 2 candidate packet
         run: python ${{ matrix.builder }} --portable-root dist/portable-alpha2 --output dist/alpha2-candidate --verify-only
 
+      - name: Verify three fresh extractions of the actual user archive
+        run: python scripts/test-user-package.py --archive dist/alpha2-candidate/${{ matrix.archive }} --runs 3
+
       - name: Upload candidate packet for cross-platform pairing
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -128,6 +133,20 @@ jobs:
           --linux dist/alpha2-pair/haven42-alpha2-linux-x64-candidate
           --expected-commit ${{ github.event.pull_request.head.sha || github.sha }}
           --output dist/alpha2-pair-verification.json
+
+      - name: Prepare application-only Windows download
+        run: >-
+          python scripts/test-user-package.py
+          --archive dist/alpha2-pair/haven42-alpha2-windows-x64-candidate/haven42-0.4.0-alpha.2-windows-x64-unsigned.zip
+          --extract-only dist/windows-user-download
+
+      - name: Upload application-only Windows download
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Haven42-Windows-test-app
+          path: dist/windows-user-download/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload cross-platform verification report
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
