@@ -2789,7 +2789,7 @@ PY
   python3 "$REPO_ROOT/scripts/test-folder-selection-foundation.py" |
     grep -q "16 security checks" || return 1
   python3 "$REPO_ROOT/scripts/test-web-research-query-adapter.py" |
-    grep -q "16 security checks" || return 1
+    grep -q "17 security checks" || return 1
   python3 "$REPO_ROOT/scripts/test-web-research-native-transport.py" |
     grep -q "23 offline security checks" || return 1
   python3 "$REPO_ROOT/scripts/test-web-research-native-page-transport.py" |

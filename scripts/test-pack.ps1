@@ -5595,7 +5595,7 @@ Invoke-PackTest "local web text tools are loopback-only and unload models" {
     Assert-True -Condition ($folderSelectionOutput.Output -match "16 security checks") -Message "Folder inspection must remain explicit, bounded, content-free, link-safe, type-safe, and unadmitted."
     $webQueryAdapterOutput = Invoke-NativeCapture -FilePath $python.Source -Arguments @((Join-Path $repoRoot "scripts/test-web-research-query-adapter.py"))
     Assert-Equal -Actual $webQueryAdapterOutput.ExitCode -Expected 0 -Message "Web-research query-adapter security tests should pass. Output: $($webQueryAdapterOutput.Output)"
-    Assert-True -Condition ($webQueryAdapterOutput.Output -match "16 security checks") -Message "The query adapter must remain fixed-provider, bounded, stable across provider ranking changes, and unable to accept model links."
+    Assert-True -Condition ($webQueryAdapterOutput.Output -match "17 security checks") -Message "The query adapter must remain fixed-provider, bounded, stable across provider ranking changes, and unable to accept model links."
     $webNativeTransportOutput = Invoke-NativeCapture -FilePath $python.Source -Arguments @((Join-Path $repoRoot "scripts/test-web-research-native-transport.py"))
     Assert-Equal -Actual $webNativeTransportOutput.ExitCode -Expected 0 -Message "Native web-research transport security tests should pass. Output: $($webNativeTransportOutput.Output)"
     Assert-True -Condition ($webNativeTransportOutput.Output -match "23 offline security checks") -Message "The fixed-provider query transport must remain fixed-host, TLS-validated, DNS-revalidated, public-address-pinned, uncompressed, bounded, package-admitted, and unavailable to models or automatic follow-up."

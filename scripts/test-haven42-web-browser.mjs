@@ -509,6 +509,12 @@ try {
   checks += 2;
   trace("welcome-verified");
 
+  const researchPreparation = await cdp.evaluate("api('/api/research/query/prepare', {query: 'local AI', resultLimit: 3})");
+  if (researchPreparation.kind !== 'research-approval-preparation' || !researchPreparation.singleUse) {
+    throw new Error('packaged-research-contract-unavailable');
+  }
+  checks += 1;
+
   // Exercise the real first-run handler before injecting any setup fixtures.
   if (process.env.HAVEN42_TEST_WELCOME_KEYBOARD === '1') {
     await cdp.evaluate("document.querySelector('#wizard-guided').focus()");

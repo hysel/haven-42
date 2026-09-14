@@ -21,7 +21,6 @@ ADAPTER_PATH = ROOT / "scripts" / "validate-web-research-query-adapter.py"
 def _load_adapter():
     if getattr(sys, "frozen", False):
         module = importlib.import_module("haven42_reviewed_web_query_adapter")
-        module.CONTRACT_PATH = ROOT / "config" / "web-research-query-adapter.json"
         return module
     spec = importlib.util.spec_from_file_location(
         "haven42_reviewed_web_query_adapter", ADAPTER_PATH
