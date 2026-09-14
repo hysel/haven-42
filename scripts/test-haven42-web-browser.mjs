@@ -2543,6 +2543,32 @@ try {
   checks += 7;
   trace("answer-report-privacy-flow-verified");
 
+  const deferredScroll = await cdp.evaluate(`(() => {
+    const messages = document.querySelector('#messages');
+    const originalFrame = window.requestAnimationFrame;
+    const callbacks = [];
+    let article;
+    try {
+      window.requestAnimationFrame = callback => { callbacks.push(callback); return 0; };
+      messages.scrollTop = messages.scrollHeight;
+      messages.dispatchEvent(new Event('scroll'));
+      article = addMessage('assistant', 'Deferred scroll regression fixture');
+      messages.scrollTop = 0;
+      messages.dispatchEvent(new Event('scroll'));
+      callbacks.forEach(callback => callback());
+      return {scheduled: callbacks.length, top: messages.scrollTop, following: state.chatAutoFollow};
+    } finally {
+      window.requestAnimationFrame = originalFrame;
+      article?.remove();
+      messages.scrollTop = 0;
+      messages.dispatchEvent(new Event('scroll'));
+    }
+  })()`);
+  if (deferredScroll.scheduled !== 1 || deferredScroll.top !== 0 || deferredScroll.following) {
+    throw new Error('deferred-scroll-overrides-reader:' + JSON.stringify(deferredScroll));
+  }
+  checks += 3;
+
   const manualScroll = await cdp.evaluate(`(() => {
     const messages = document.querySelector('#messages');
     messages.scrollTop = 0;
