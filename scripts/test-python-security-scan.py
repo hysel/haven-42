@@ -9,6 +9,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+import yaml
 
 
 SPEC = importlib.util.spec_from_file_location("security_scan", Path(__file__).with_name("run-python-security-scan.py"))
@@ -18,6 +19,24 @@ SPEC.loader.exec_module(SCAN)
 
 
 class ScannerTests(unittest.TestCase):
+    def test_workflow_yaml_and_executable_scan_steps(self):
+        # Parse YAML, not just text markers: a colon in an unquoted shell command
+        # can prevent GitHub from starting the entire workflow.
+        root = Path(__file__).resolve().parents[1]
+        for path in (root / ".github/workflows").glob("*.yml"):
+            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            self.assertIsInstance(document["jobs"], dict)
+        workflow = yaml.safe_load((root / ".github/workflows/codeql.yml").read_text(encoding="utf-8"))
+        job = workflow["jobs"]["security-python"]
+        self.assertEqual(job["permissions"], {"contents": "read"})
+        commands = [step["run"].strip() for step in job["steps"] if "run" in step]
+        self.assertEqual(commands, [
+            "python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r .github/requirements-security.txt",
+            "python scripts/test-python-security-scan.py",
+            "python scripts/test-http-transport.py",
+            "python scripts/run-python-security-scan.py",
+        ])
+
     def test_exceptions_are_exact_and_stale_entries_fail(self):
         with tempfile.TemporaryDirectory(prefix="haven42-exception-fixture-") as temporary:
             root = Path(temporary)

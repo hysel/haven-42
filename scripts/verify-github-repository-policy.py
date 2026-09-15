@@ -83,7 +83,7 @@ def verify_workflow_safety(workflows: dict[str, str]) -> None:
         "    name: Python security scan",
         "    runs-on: ubuntu-24.04",
         '          python-version: "3.14.6"',
-        "        run: python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r .github/requirements-security.txt",
+        "          python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r .github/requirements-security.txt",
         "        run: python scripts/test-python-security-scan.py",
         "        run: python scripts/test-http-transport.py",
         "        run: python scripts/run-python-security-scan.py",
