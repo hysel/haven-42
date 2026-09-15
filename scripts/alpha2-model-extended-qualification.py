@@ -16,6 +16,7 @@ import time
 from typing import Any
 import urllib.error
 import urllib.request
+from http_transport import open_http
 import zlib
 
 
@@ -118,7 +119,7 @@ def _request(origin: str, route: str, body: dict[str, Any], timeout: float = 600
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with open_http(request, timeout=timeout) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except (OSError, urllib.error.URLError) as error:
         raise ExtendedQualificationError("provider-request-failed") from error

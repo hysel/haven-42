@@ -13,6 +13,7 @@ import subprocess
 import time
 import urllib.parse
 import urllib.request
+from http_transport import open_http
 
 
 def launch(executable: Path) -> tuple[subprocess.Popen[str], str]:
@@ -48,7 +49,7 @@ def request(origin: str, path: str, method: str = "GET", token: str = "", value=
             "Content-Type": "application/json",
             "X-Haven-Token": token,
         })
-    with urllib.request.urlopen(
+    with open_http(
         urllib.request.Request(origin + path, method=method, data=data, headers=headers),
         timeout=30,
     ) as response:

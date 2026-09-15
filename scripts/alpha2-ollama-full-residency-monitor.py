@@ -19,7 +19,7 @@ import time
 from typing import Any
 from urllib.error import URLError
 from urllib.parse import urlsplit
-from urllib.request import urlopen
+from http_transport import open_http
 
 
 class ResidencyError(RuntimeError):
@@ -74,7 +74,7 @@ def _inventory_candidates(document: dict[str, Any]) -> dict[str, dict[str, Any]]
 
 def _read_processes(origin: str) -> list[dict[str, Any]]:
     try:
-        with urlopen(f"{origin.rstrip('/')}/api/ps", timeout=5) as response:
+        with open_http(f"{origin.rstrip('/')}/api/ps", timeout=5) as response:
             document = json.load(response)
     except (OSError, URLError, ValueError, json.JSONDecodeError) as exc:
         raise ResidencyError("ollama-process-query-failed") from exc

@@ -25,6 +25,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http_transport import open_http
 from typing import Any, Callable
 
 from linux_alpha import load_catalog, load_contract, load_registry
@@ -392,7 +393,7 @@ def _provider_json(path: str, body: dict[str, Any] | None = None, timeout: int =
         method="GET" if data is None else "POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with open_http(request, timeout=timeout) as response:
             raw = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as error:
         raise SetupError("managed-provider-request-rejected") from error
@@ -435,7 +436,7 @@ def _pull_model(model: dict[str, Any], cancel: threading.Event, progress: Callab
     layers: dict[str, int] = {}
     total_response = 0
     try:
-        with urllib.request.urlopen(request, timeout=MODEL_PULL_SOCKET_TIMEOUT_SECONDS) as response:
+        with open_http(request, timeout=MODEL_PULL_SOCKET_TIMEOUT_SECONDS) as response:
             while True:
                 if cancel.is_set():
                     raise SetupError("setup-cancelled")

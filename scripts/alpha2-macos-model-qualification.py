@@ -10,6 +10,7 @@ requested. Provider-level coding screens do not grant editor-agent admission.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -23,6 +24,7 @@ from typing import Any, Callable
 import urllib.error
 import urllib.parse
 import urllib.request
+from http_transport import open_http
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -187,7 +189,7 @@ def request_json(origin: str, route: str, body: dict[str, Any] | None = None, ti
         method=method,
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with open_http(request, timeout=timeout) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except (OSError, urllib.error.URLError) as error:
         raise QualificationError("provider-request-failed") from error
@@ -324,6 +326,22 @@ def run_tool_cell(origin: str, model: str) -> tuple[dict[str, Any], dict[str, An
     }
 
 
+def check_add_function(code: str) -> bool:
+    """Recognize the requested addition function without executing model output.
+
+    This is a deliberately narrow structural screen, not a Python sandbox or
+    evidence of arbitrary generated-code execution. No model AST is compiled.
+    """
+    if not isinstance(code, str) or len(code) > 4096:
+        return False
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    expected = ast.parse("def add(a: int, b: int) -> int:\n    return a + b\n")
+    return ast.dump(tree, include_attributes=False) == ast.dump(expected, include_attributes=False)
+
+
 def run_code_cell(origin: str, model: str) -> tuple[dict[str, Any], dict[str, Any]]:
     prompt = (
         'Return JSON only with exactly keys "path" and "code". Path must be app/main.py. '
@@ -337,13 +355,7 @@ def run_code_cell(origin: str, model: str) -> tuple[dict[str, Any], dict[str, An
     parsed = parse_json_object(response_text(value, "/api/generate"))
     passed = False
     if parsed is not None and set(parsed) == {"path", "code"} and parsed.get("path") == "app/main.py" and isinstance(parsed.get("code"), str):
-        try:
-            compiled = compile(parsed["code"], "app/main.py", "exec")
-            namespace: dict[str, Any] = {}
-            exec(compiled, namespace)
-            passed = namespace.get("add") is not None and namespace["add"](2, 3) == 5
-        except Exception:
-            passed = False
+        passed = check_add_function(parsed["code"])
     resident = residency(origin, model)
     if not unload(origin, model):
         raise QualificationError("model-unload-failed")

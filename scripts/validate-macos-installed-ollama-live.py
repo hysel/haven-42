@@ -7,6 +7,7 @@ import json
 import platform
 import sys
 import urllib.request
+from http_transport import open_http
 from pathlib import Path
 
 
@@ -28,7 +29,7 @@ def main() -> int:
         plan = coordinator.register_plan()
         approval = coordinator.approve(plan["planId"], plan["effects"])
         result = coordinator.start(approval)
-        with urllib.request.urlopen(f"{OLLAMA_URL}/api/tags", timeout=5) as response:
+        with open_http(f"{OLLAMA_URL}/api/tags", timeout=5) as response:
             tags = json.loads(response.read(1024 * 1024).decode("utf-8"))
         models = tags.get("models", []) if isinstance(tags, dict) else []
         if not isinstance(models, list):

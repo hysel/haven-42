@@ -23,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http_transport import open_http
 
 
 EXPECTED_VERSION = "0.4.0-alpha.2"
@@ -48,7 +49,7 @@ def request_json(
         headers.update({"Origin": origin, "Content-Type": "application/json"})
     if token:
         headers["X-Haven-Token"] = token
-    with urllib.request.urlopen(
+    with open_http(
         urllib.request.Request(origin + path, data=data, headers=headers),
         timeout=timeout,
     ) as response:

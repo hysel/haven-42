@@ -14,6 +14,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from http_transport import open_http
 from pathlib import Path
 
 
@@ -21,7 +22,7 @@ def request_json(base_url: str, path: str, payload: dict | None = None, timeout:
     data = json.dumps(payload).encode() if payload is not None else None
     request = urllib.request.Request(base_url.rstrip("/") + path, data=data, headers={"Content-Type": "application/json"} if data else {}, method="POST" if data else "GET")
     started = time.perf_counter()
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with open_http(request, timeout=timeout) as response:
         return json.loads(response.read().decode()), (time.perf_counter() - started) * 1000
 
 
@@ -68,7 +69,7 @@ def stream_first_token(base_url: str, model: str) -> float | None:
     }
     request = urllib.request.Request(base_url.rstrip("/") + "/api/chat", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST")
     started = time.perf_counter()
-    with urllib.request.urlopen(request, timeout=180) as response:
+    with open_http(request, timeout=180) as response:
         for line in response:
             item = json.loads(line)
             message = item.get("message", {})
@@ -86,7 +87,7 @@ def cancellation_probe(base_url: str, model: str) -> bool:
         "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 2048, "seed": 42},
     }
     request = urllib.request.Request(base_url.rstrip("/") + "/api/chat", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST")
-    response = urllib.request.urlopen(request, timeout=180)
+    response = open_http(request, timeout=180)
     try:
         first = response.readline()
         return bool(first)

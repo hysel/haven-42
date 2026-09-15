@@ -31,16 +31,39 @@ def _code(value: Any, pattern: str, error: str) -> str:
     return normalized
 
 
+def _official_endpoint(url: str) -> str:
+    if not isinstance(url, str) or any(ord(char) <= 32 or ord(char) == 127 for char in url):
+        raise ElectricityRateError("electricity-rate-endpoint-rejected")
+    try:
+        parsed = urllib.parse.urlsplit(url)
+    except ValueError as error:
+        raise ElectricityRateError("electricity-rate-endpoint-rejected") from error
+    endpoint = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+    if parsed.fragment or endpoint not in {EIA_ENDPOINT, EUROSTAT_ENDPOINT}:
+        raise ElectricityRateError("electricity-rate-endpoint-rejected")
+    return endpoint
+
+
+class _OfficialRateRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Check before HTTPRedirectHandler constructs or sends the next request.
+        if _official_endpoint(newurl) != _official_endpoint(req.full_url):
+            raise ElectricityRateError("electricity-rate-redirect-rejected")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _fetch_json(url: str) -> dict[str, Any]:
+    endpoint = _official_endpoint(url)
     request = urllib.request.Request(
         url,
         headers={"Accept": "application/json", "User-Agent": "Haven42-ElectricityEstimate/1"},
         method="GET",
     )
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310: fixed HTTPS allowlist
+        opener = urllib.request.build_opener(_OfficialRateRedirect())
+        with opener.open(request, timeout=30) as response:
             final_url = response.geturl()
-            if not (final_url.startswith(EIA_ENDPOINT) or final_url.startswith(EUROSTAT_ENDPOINT)):
+            if _official_endpoint(final_url) != endpoint:
                 raise ElectricityRateError("electricity-rate-redirect-rejected")
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except (OSError, urllib.error.URLError) as error:

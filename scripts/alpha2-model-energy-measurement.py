@@ -18,7 +18,8 @@ import threading
 import time
 from typing import Any, Callable
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from http_transport import open_http
 
 
 SAFE_LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()+:/-]{0,159}")
@@ -283,7 +284,7 @@ def json_request(origin: str, path: str, payload: dict[str, Any] | None = None,
         headers={"Content-Type": "application/json"},
     )
     try:
-        with urlopen(request, timeout=timeout) as response:
+        with open_http(request, timeout=timeout) as response:
             value = json.loads(response.read().decode("utf-8"))
     except Exception as error:
         raise MeasurementError("provider-request-failed") from error

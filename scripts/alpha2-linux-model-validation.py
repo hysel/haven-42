@@ -19,6 +19,7 @@ from typing import Any
 import urllib.error
 import urllib.parse
 import urllib.request
+from http_transport import open_http
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -252,7 +253,7 @@ def _json_request(
         method="GET" if encoded is None else "POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with open_http(request, timeout=timeout) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except (OSError, urllib.error.URLError) as error:
         raise ValidationError("provider-request-failed") from error

@@ -16,6 +16,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from http_transport import open_http
 from pathlib import Path
 from typing import Any, Callable
 
@@ -58,7 +59,7 @@ def request_json(port: int, key: str | None, body: dict[str, Any] | None, timeou
         headers["Content-Type"] = "application/json"
         data = json.dumps(body).encode()
     request = urllib.request.Request(f"http://127.0.0.1:{port}{endpoint}", data=data, headers=headers)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with open_http(request, timeout=timeout) as response:
         value = json.loads(response.read().decode())
         if not isinstance(value, dict):
             raise QualificationError("invalid-runtime-response")

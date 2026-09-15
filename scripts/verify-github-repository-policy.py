@@ -78,6 +78,20 @@ def verify_workflow_safety(workflows: dict[str, str]) -> None:
         raise PolicyError("workflow-write-permission-forbidden")
     if "\n  actions: read\n" not in workflows["codeql.yml"].split("\njobs:\n", 1)[0]:
         raise PolicyError("codeql-private-run-read-permission-missing")
+    scanner = dict(workflow_jobs(workflows["codeql.yml"], "codeql.yml")).get("security-python", "")
+    required_scanner_lines = (
+        "    name: Python security scan",
+        "    runs-on: ubuntu-24.04",
+        '          python-version: "3.14.6"',
+        "        run: python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r .github/requirements-security.txt",
+        "        run: python scripts/test-python-security-scan.py",
+        "        run: python scripts/test-http-transport.py",
+        "        run: python scripts/run-python-security-scan.py",
+    )
+    if (any(line not in scanner.splitlines() for line in required_scanner_lines)
+            or "    permissions:\n      contents: read\n    steps:" not in scanner
+            or re.search(r"(?m)^\s+(?:if|continue-on-error|needs):", scanner)):
+        raise PolicyError("python-security-scanner-gate-incomplete")
     wiki_job = dict(workflow_jobs(workflows["validate-pack.yml"], "validate-pack.yml"))["wiki"]
     if (
         wiki_job.count("GH_TOKEN: ${{ github.token }}") != 2
@@ -277,8 +291,8 @@ def verify_static(policy: dict) -> None:
         "githubOwnedAllowed": True,
         "verifiedAllowed": False,
         "patternsAllowed": [
-            "Azure/artifact-signing-action@*",
-            "Azure/login@*",
+            "azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82",
+            "azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906",
         ],
         "shaPinningRequired": True,
         "defaultWorkflowPermissions": "read",
@@ -339,6 +353,7 @@ def verify_static(policy: dict) -> None:
     }
     verify_workflow_safety(workflows)
     workflow_text = "\n".join(workflows[name] for name in sorted(workflows))
+    verify_action_allowlist(workflow_text, policy["actions"]["patternsAllowed"])
     validate_workflow = (ROOT / ".github/workflows/validate-pack.yml").read_text(encoding="utf-8")
     for check in expected_checks - {
         "Windows portable package", "Linux portable package", "macOS portable package"
@@ -361,7 +376,7 @@ def verify_static(policy: dict) -> None:
     setup_python = (
         "actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97"
     )
-    if workflow_text.count(setup_python) != 5:
+    if workflow_text.count(setup_python) != 6:
         raise PolicyError("reviewed-node24-setup-python-not-pinned")
     package_section = workflow_text.split("  package:", 1)[1].split(
         "  attest-development:", 1
@@ -456,6 +471,10 @@ def run_self_tests() -> int:
         for path in sorted((ROOT / ".github/workflows").glob("*.yml"))
     }
     cases = (
+        ("--require-hashes --only-binary=:all:", "--only-binary=:all:", "python-security-scanner-gate-incomplete"),
+        ("run: python scripts/run-python-security-scan.py", "run: python scripts/run-python-security-scan.py || true", "python-security-scanner-gate-incomplete"),
+        ("  security-python:\n", "  security-python:\n    if: false\n", "python-security-scanner-gate-incomplete"),
+        ("  security-python:\n", "  security-python:\n    continue-on-error: true\n", "python-security-scanner-gate-incomplete"),
         ("\n  actions: read\n", "\n", "codeql-private-run-read-permission-missing"),
         ("GH_TOKEN: ${{ github.token }}", "GH_TOKEN: ${{ secrets.WIKI_TOKEN }}", "wiki-ephemeral-read-authentication-missing"),
         ("-c credential.helper= -c 'credential.helper=!gh auth git-credential'", "", "wiki-ephemeral-read-authentication-missing"),
@@ -515,7 +534,36 @@ def run_self_tests() -> int:
             checks += 1
         else:
             raise AssertionError(f"unsafe macOS workflow accepted: {expected}")
+    allowed = load_policy()["actions"]["patternsAllowed"]
+    fixture = "\n".join(f"uses: {item}" for item in allowed)
+    verify_action_allowlist(fixture, allowed)
+    for hostile in (
+        [allowed[0], "azure/login@*"],
+        [allowed[0], "azure/login@" + "0" * 40],
+        [*allowed, allowed[0]],
+    ):
+        try:
+            verify_action_allowlist(fixture, hostile)
+        except PolicyError as error:
+            assert str(error) == "third-party-action-allowlist-drift"
+            checks += 1
+        else:
+            raise AssertionError("unsafe third-party allowlist accepted")
     return checks
+
+
+def verify_action_allowlist(workflow_text: str, allowed: list[str]) -> None:
+    references = {
+        match.group(1).lower()
+        for match in re.finditer(r"^\s*uses:\s*([^#\s]+)", workflow_text, re.MULTILINE)
+        if not match.group(1).lower().startswith(("./", "actions/", "github/"))
+    }
+    if (
+        any(not re.fullmatch(r"[^@\s*]+@[0-9a-f]{40}", item) for item in allowed)
+        or len(set(allowed)) != len(allowed)
+        or references != set(allowed)
+    ):
+        raise PolicyError("third-party-action-allowlist-drift")
 
 
 def gh_json(endpoint: str) -> object:
@@ -572,12 +620,13 @@ def verify_live(policy: dict) -> None:
         or selected != {
             "github_owned_allowed": desired_actions["githubOwnedAllowed"],
             "verified_allowed": desired_actions["verifiedAllowed"],
-            "patterns_allowed": desired_actions["patternsAllowed"],
+            "patterns_allowed": selected.get("patterns_allowed"),
         }
         or workflow != {
             "default_workflow_permissions": desired_actions["defaultWorkflowPermissions"],
             "can_approve_pull_request_reviews": desired_actions["canApprovePullRequestReviews"],
         }
+        or sorted(selected.get("patterns_allowed", [])) != sorted(desired_actions["patternsAllowed"])
     ):
         raise PolicyError("live-actions-policy-drift")
 

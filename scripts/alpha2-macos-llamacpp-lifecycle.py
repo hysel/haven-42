@@ -15,6 +15,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from http_transport import open_http
 from pathlib import Path
 
 
@@ -58,7 +59,7 @@ def request_json(port: int, key: str | None, timeout: float, *, prompt: str | No
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}{endpoint}", data=body, headers=headers
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with open_http(request, timeout=timeout) as response:
         return response.status, json.loads(response.read().decode("utf-8"))
 
 

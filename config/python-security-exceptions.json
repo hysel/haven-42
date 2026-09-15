@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "scanner": "bandit",
+  "scannerVersion": "1.9.4",
+  "hashNormalization": "UTF-8 with CRLF normalized to LF",
+  "exceptions": [
+    {
+      "path": "scripts/inspect-complex-document-container.py",
+      "rule": "B314",
+      "line": 27,
+      "sourceSha256": "6d6ea21b3452e817fe64e1f331a853b4716c2be87bd902be1a90ecffbfafca00",
+      "severity": "MEDIUM",
+      "reason": "Parser uses _NoDoctypeBuilder to reject DTDs before entity expansion, enforces MAX_XML, and rejects decoded macro markers. UTF-8/UTF-16 hostile and safe-control tests enforce this exact guard."
+    },
+    {
+      "path": "scripts/inspect-complex-document-container.py",
+      "rule": "B314",
+      "line": 28,
+      "sourceSha256": "6d6ea21b3452e817fe64e1f331a853b4716c2be87bd902be1a90ecffbfafca00",
+      "severity": "MEDIUM",
+      "reason": "Parser uses _NoDoctypeBuilder to reject DTDs before entity expansion, enforces MAX_XML, and rejects decoded macro markers. UTF-8/UTF-16 hostile and safe-control tests enforce this exact guard."
+    },
+    {
+      "path": "scripts/macos_installed_ollama.py",
+      "rule": "B108",
+      "line": 307,
+      "sourceSha256": "6efcdeacab67ee0ffa66838f5d1b90e43038bd5d063a287e52d4352f3f81f67e",
+      "severity": "MEDIUM",
+      "reason": "This is the TMPDIR environment directory value, not creation of a predictable temporary filename. The selected official Ollama process retains its standard temporary-directory behavior; this exception does not certify third-party temporary-file handling."
+    },
+    {
+      "path": "scripts/test-conversation-history-linux-secret-service-availability.py",
+      "rule": "B108",
+      "line": 103,
+      "sourceSha256": "734e5a496863491adc25d4e1a6b271d24701fbd92ccc0fdb3bf463b5c50592ba",
+      "severity": "MEDIUM",
+      "reason": "Negative fixture requires /tmp/busctl to be rejected before execution."
+    },
+    {
+      "path": "scripts/test-conversation-history-macos-keychain-availability.py",
+      "rule": "B108",
+      "line": 84,
+      "sourceSha256": "02a830a0dd02fb5eb12d7b335141455b7e20dce1c6725860cc957809092770df",
+      "severity": "MEDIUM",
+      "reason": "Negative fixture requires /tmp/security to be rejected before execution."
+    },
+    {
+      "path": "scripts/test-haven42-web.py",
+      "rule": "B310",
+      "line": 248,
+      "sourceSha256": "a14f8a95ebb3a63b9818524ae38c5712e885520f889c424226a4f2770460d2a3",
+      "severity": "MEDIUM",
+      "reason": "Local-web test harness requests the ephemeral loopback test server; source-bound test probe, not a production URL input."
+    },
+    {
+      "path": "scripts/test-haven42-web.py",
+      "rule": "B108",
+      "line": 484,
+      "sourceSha256": "a14f8a95ebb3a63b9818524ae38c5712e885520f889c424226a4f2770460d2a3",
+      "severity": "MEDIUM",
+      "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
+    },
+    {
+      "path": "scripts/test-haven42-web.py",
+      "rule": "B108",
+      "line": 485,
+      "sourceSha256": "a14f8a95ebb3a63b9818524ae38c5712e885520f889c424226a4f2770460d2a3",
+      "severity": "MEDIUM",
+      "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
+    },
+    {
+      "path": "scripts/test-haven42-web.py",
+      "rule": "B108",
+      "line": 488,
+      "sourceSha256": "a14f8a95ebb3a63b9818524ae38c5712e885520f889c424226a4f2770460d2a3",
+      "severity": "MEDIUM",
+      "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
+    },
+    {
+      "path": "scripts/test-haven42-web.py",
+      "rule": "B108",
+      "line": 489,
+      "sourceSha256": "a14f8a95ebb3a63b9818524ae38c5712e885520f889c424226a4f2770460d2a3",
+      "severity": "MEDIUM",
+      "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
+    },
+    {
+      "path": "scripts/test-haven42-web.py",
+      "rule": "B108",
+      "line": 501,
+      "sourceSha256": "a14f8a95ebb3a63b9818524ae38c5712e885520f889c424226a4f2770460d2a3",
+      "severity": "MEDIUM",
+      "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
+    },
+    {
+      "path": "scripts/test-haven42-web.py",
+      "rule": "B108",
+      "line": 566,
+      "sourceSha256": "a14f8a95ebb3a63b9818524ae38c5712e885520f889c424226a4f2770460d2a3",
+      "severity": "MEDIUM",
+      "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
+    },
+    {
+      "path": "scripts/test-haven42-web.py",
+      "rule": "B310",
+      "line": 939,
+      "sourceSha256": "a14f8a95ebb3a63b9818524ae38c5712e885520f889c424226a4f2770460d2a3",
+      "severity": "MEDIUM",
+      "reason": "Local-web test harness requests the ephemeral loopback test server; source-bound test probe, not a production URL input."
+    },
+    {
+      "path": "scripts/test-haven42-web.py",
+      "rule": "B104",
+      "line": 3175,
+      "sourceSha256": "a14f8a95ebb3a63b9818524ae38c5712e885520f889c424226a4f2770460d2a3",
+      "severity": "MEDIUM",
+      "reason": "Negative test requires wildcard server binding to fail before accepting connections."
+    },
+    {
+      "path": "scripts/test-local-image-candidate-profiles.py",
+      "rule": "B104",
+      "line": 105,
+      "sourceSha256": "f60dd74d12455e9690028b31b2dc0112edaa4a06ac51fa88948c2659f8a4aa5c",
+      "severity": "MEDIUM",
+      "reason": "Negative manifest fixture requires wildcard bind to be rejected; no server launched."
+    },
+    {
+      "path": "scripts/test-macos-installed-ollama.py",
+      "rule": "B108",
+      "line": 145,
+      "sourceSha256": "c59f692dc5b0f7cc9d51e1d27d84c2e9da11bad97bbf0966fcfc042338a8cb04",
+      "severity": "MEDIUM",
+      "reason": "Fake process factory and injected environment; temporary-directory literal is fixture data."
+    },
+    {
+      "path": "scripts/test-portable-package.py",
+      "rule": "B310",
+      "line": 65,
+      "sourceSha256": "0e4b2947be32b012cddb10791ec0ce3cc2492861634b96943aef30ae99f966ec",
+      "severity": "MEDIUM",
+      "reason": "Package smoke harness requests its freshly launched loopback app, including explicit bad-Host/error tests and relaunch checks. These are test probes, not production URL inputs."
+    },
+    {
+      "path": "scripts/test-portable-package.py",
+      "rule": "B310",
+      "line": 163,
+      "sourceSha256": "0e4b2947be32b012cddb10791ec0ce3cc2492861634b96943aef30ae99f966ec",
+      "severity": "MEDIUM",
+      "reason": "Package smoke harness requests its freshly launched loopback app, including explicit bad-Host/error tests and relaunch checks. These are test probes, not production URL inputs."
+    },
+    {
+      "path": "scripts/test-portable-package.py",
+      "rule": "B310",
+      "line": 200,
+      "sourceSha256": "0e4b2947be32b012cddb10791ec0ce3cc2492861634b96943aef30ae99f966ec",
+      "severity": "MEDIUM",
+      "reason": "Package smoke harness requests its freshly launched loopback app, including explicit bad-Host/error tests and relaunch checks. These are test probes, not production URL inputs."
+    },
+    {
+      "path": "scripts/test-portable-package.py",
+      "rule": "B310",
+      "line": 687,
+      "sourceSha256": "0e4b2947be32b012cddb10791ec0ce3cc2492861634b96943aef30ae99f966ec",
+      "severity": "MEDIUM",
+      "reason": "Package smoke harness requests its freshly launched loopback app, including explicit bad-Host/error tests and relaunch checks. These are test probes, not production URL inputs."
+    },
+    {
+      "path": "scripts/test-system-readiness.py",
+      "rule": "B108",
+      "line": 99,
+      "sourceSha256": "e2f6c20efb3397f9f1c34c6786ae45be772505ce2d1ec63afd53ed9695e9f937",
+      "severity": "MEDIUM",
+      "reason": "Negative fixture requires untrusted temporary os-release path to be rejected."
+    },
+    {
+      "path": "scripts/verify-pdf-corpus-intake.py",
+      "rule": "B108",
+      "line": 166,
+      "sourceSha256": "fb7ca33ab687da0f09f329e6ede37ad9ecfdba6e03d1641007a2779b7f9ff8cf",
+      "severity": "MEDIUM",
+      "reason": "Self-test adds a prohibited path field and requires IntakeRejected; no file access."
+    }
+  ]
+}

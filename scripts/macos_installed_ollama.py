@@ -15,6 +15,7 @@ import subprocess
 import threading
 import time
 import urllib.request
+from http_transport import open_http
 from pathlib import Path
 from typing import Any, Callable
 
@@ -318,7 +319,7 @@ class MacOSInstalledOllamaCoordinator:
             if process.poll() is not None:
                 raise MacOSInstalledOllamaError("macos-ollama-process-exited")
             try:
-                with urllib.request.urlopen(f"{OLLAMA_URL}/api/version", timeout=1) as response:
+                with open_http(f"{OLLAMA_URL}/api/version", timeout=1) as response:
                     if response.status != 200:
                         raise OSError("unexpected-status")
                     body = response.read(4097)
