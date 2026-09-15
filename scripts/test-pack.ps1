@@ -531,7 +531,7 @@ Invoke-PackTest "GitHub Actions dependencies are current and monitored" {
     Assert-True -Condition ($workflow -match "(?m)^concurrency:" -and $workflow -match "timeout-minutes:") -Message "Validation workflow should bound concurrency and job duration."
     Assert-True -Condition ($dependabot -match "package-ecosystem:\s*github-actions") -Message "Dependabot should monitor GitHub Actions dependencies."
     Assert-True -Condition ($dependabot -match "interval:\s*weekly") -Message "GitHub Actions dependency checks should run weekly."
-    Assert-True -Condition ($dependabot -match '(?s)groups:\s*codeql-action:\s*patterns:\s*-\s*"github/codeql-action/\*"') -Message "Dependabot should update CodeQL init and analyze as one group."
+    Assert-True -Condition ($dependabot -match '(?s)package-ecosystem:\s*pip\s+directory:\s*/\.github\s+schedule:\s+interval:\s*weekly') -Message "Dependabot should monitor isolated security tooling weekly."
     $python = Get-Command python -ErrorAction SilentlyContinue
     if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
     Assert-True -Condition ($null -ne $python) -Message "Python 3 should be available for repository policy verification."

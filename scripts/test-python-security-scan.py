@@ -27,6 +27,8 @@ class ScannerTests(unittest.TestCase):
             document = yaml.safe_load(path.read_text(encoding="utf-8"))
             self.assertIsInstance(document["jobs"], dict)
         workflow = yaml.safe_load((root / ".github/workflows/codeql.yml").read_text(encoding="utf-8"))
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        self.assertEqual(set(workflow["jobs"]), {"security-python"})
         job = workflow["jobs"]["security-python"]
         self.assertEqual(job["permissions"], {"contents": "read"})
         commands = [step["run"].strip() for step in job["steps"] if "run" in step]

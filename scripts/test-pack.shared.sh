@@ -332,8 +332,8 @@ test_github_actions_dependencies() {
     grep -q 'timeout-minutes:' "$REPO_ROOT/.github/workflows/validate-pack.yml" &&
     grep -Eq 'package-ecosystem:[[:space:]]*github-actions' "$REPO_ROOT/.github/dependabot.yml" &&
     grep -Eq 'interval:[[:space:]]*weekly' "$REPO_ROOT/.github/dependabot.yml" &&
-    grep -Eq '^[[:space:]]+codeql-action:' "$REPO_ROOT/.github/dependabot.yml" &&
-    grep -Fq '"github/codeql-action/*"' "$REPO_ROOT/.github/dependabot.yml" &&
+    grep -Eq 'package-ecosystem:[[:space:]]+pip' "$REPO_ROOT/.github/dependabot.yml" &&
+    grep -Eq 'directory:[[:space:]]+/\.github' "$REPO_ROOT/.github/dependabot.yml" &&
     python3 "$REPO_ROOT/scripts/verify-github-repository-policy.py" --self-test |
       grep -q 'with 25 hostile checks' &&
     python3 "$REPO_ROOT/scripts/test-github-alpha-usage-report.py" |

@@ -20,7 +20,7 @@
       "Windows portable package",
       "Linux portable package",
       "macOS portable package",
-      "CodeQL Python analysis"
+      "Python security scan"
     ],
     "dismissStaleReviews": true,
     "requiredApprovingReviewCount": 0,

@@ -76,8 +76,10 @@ def verify_workflow_safety(workflows: dict[str, str]) -> None:
     )
     if any(re.search(rf"(?m)^\s+{field}:\s*write\s*$", combined) for field in forbidden_permissions):
         raise PolicyError("workflow-write-permission-forbidden")
-    if "\n  actions: read\n" not in workflows["codeql.yml"].split("\njobs:\n", 1)[0]:
-        raise PolicyError("codeql-private-run-read-permission-missing")
+    security_header = workflows["codeql.yml"].split("\njobs:\n", 1)[0]
+    if (len(re.findall(r"(?m)^permissions:", security_header)) != 1
+            or not re.search(r"(?m)^permissions:\n  contents: read\n\s*$", security_header)):
+        raise PolicyError("python-security-read-only-permission-required")
     scanner = dict(workflow_jobs(workflows["codeql.yml"], "codeql.yml")).get("security-python", "")
     required_scanner_lines = (
         "    name: Python security scan",
@@ -270,7 +272,7 @@ def verify_static(policy: dict) -> None:
         "Windows portable package",
         "Linux portable package",
         "macOS portable package",
-        "CodeQL Python analysis",
+        "Python security scan",
     }
     if set(checks) != expected_checks:
         raise PolicyError("required-check-drift")
@@ -426,12 +428,8 @@ def verify_static(policy: dict) -> None:
     )
     if workflow_text.count(download_artifact) != 3:
         raise PolicyError("reviewed-node24-download-artifact-not-pinned")
-    codeql_sha = "b96794f015dfd88f77b49b1c93e0fa7110f94c63"  # v4.38.0
-    if (
-        workflow_text.count(f"github/codeql-action/init@{codeql_sha}") != 1
-        or workflow_text.count(f"github/codeql-action/analyze@{codeql_sha}") != 1
-    ):
-        raise PolicyError("reviewed-codeql-action-pair-not-pinned")
+    if "github/codeql-action/" in workflow_text or set(dict(workflow_jobs(workflows["codeql.yml"], "codeql.yml"))) != {"security-python"}:
+        raise PolicyError("python-security-workflow-job-drift")
     attest = "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6"
     if workflow_text.count(attest) != 1:
         raise PolicyError("reviewed-attestation-action-not-pinned")
@@ -475,7 +473,7 @@ def run_self_tests() -> int:
         ("run: python scripts/run-python-security-scan.py", "run: python scripts/run-python-security-scan.py || true", "python-security-scanner-gate-incomplete"),
         ("  security-python:\n", "  security-python:\n    if: false\n", "python-security-scanner-gate-incomplete"),
         ("  security-python:\n", "  security-python:\n    continue-on-error: true\n", "python-security-scanner-gate-incomplete"),
-        ("\n  actions: read\n", "\n", "codeql-private-run-read-permission-missing"),
+        ("name: Python security\n", "name: Python security\npermissions: read-all\n", "python-security-read-only-permission-required"),
         ("GH_TOKEN: ${{ github.token }}", "GH_TOKEN: ${{ secrets.WIKI_TOKEN }}", "wiki-ephemeral-read-authentication-missing"),
         ("-c credential.helper= -c 'credential.helper=!gh auth git-credential'", "", "wiki-ephemeral-read-authentication-missing"),
         ("cancel-in-progress: true", "cancel-in-progress: false", "workflow-concurrency-unbounded"),
