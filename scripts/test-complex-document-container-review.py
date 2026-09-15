@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import hashlib
+from io import BytesIO
 import importlib.util
 import ast
 import json
 from pathlib import Path
 import sys
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,6 +66,25 @@ def imported_roots(path: Path) -> set[str]:
 
 def main() -> int:
     checks = 0
+    for encoding in ("utf-8", "utf-16", "utf-16-le", "utf-16-be"):
+        for xml, reason in (
+            ('<!DOCTYPE root [<!ENTITY tiny "safe fixture">]><root>&tiny;</root>', "active-xml"),
+            ('<!DOCTYPE root SYSTEM "file:///nonexistent-fixture"><root/>', "active-xml"),
+            ('<root kind="macroEnabled"/>', "macro-content"),
+        ):
+            archive = BytesIO()
+            with zipfile.ZipFile(archive, "w") as output:
+                output.writestr("[Content_Types].xml", "<Types/>")
+                output.writestr("_rels/.rels", "<Relationships/>")
+                output.writestr("word/document.xml", xml.encode(encoding))
+            try:
+                INSPECTOR.inspect(archive.getvalue(), "docx")
+            except INSPECTOR.ContainerRejected as error:
+                assert str(error) == reason, (encoding, reason, str(error))
+            else:
+                raise AssertionError(f"encoded unsafe XML accepted: {encoding}")
+        assert INSPECTOR.parse_inert_xml("<root>safe text</root>".encode(encoding)).text == "safe text"
+    # Encoding cases supplement the established fixture/count contract below.
     first = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in GENERATOR.generate()}
     second = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in GENERATOR.generate()}
     assert first == second and len(first) == 24
@@ -126,6 +147,7 @@ def main() -> int:
     assert foundation["parserDependenciesAdmitted"] == [] and foundation["workerProcessAllowed"] is False
     checks += 2
     print(f"Complex-document container review passed {checks} deterministic security checks across 24 fixtures.")
+    print("Additional XML encoding coverage: 12 rejection cases and 4 safe controls passed.")
     return 0
 
 

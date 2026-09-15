@@ -17,6 +17,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from electricity_rate_service import ElectricityRateError, _fetch_json
+
 
 PROFILE_KIND = "haven42-electricity-rate-profile"
 EIA_ENDPOINT = "https://api.eia.gov/v2/electricity/retail-sales/data/"
@@ -79,23 +81,10 @@ def build_eurostat_url(
 
 
 def fetch_json(url: str) -> dict[str, Any]:
-    request = urllib.request.Request(
-        url, headers={"Accept": "application/json", "User-Agent": "Haven42-RateUpdater/1"}, method="GET"
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310: fixed HTTPS allowlist
-        final_url = response.geturl()
-        if not (final_url.startswith(EIA_ENDPOINT) or final_url.startswith(EUROSTAT_ENDPOINT)):
-            raise UpdateError("official source redirected outside its allowed endpoint")
-        payload = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(payload) > MAX_RESPONSE_BYTES:
-            raise UpdateError("official source response exceeded the safety limit")
     try:
-        value = json.loads(payload)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise UpdateError("official source did not return valid JSON") from exc
-    if not isinstance(value, dict):
-        raise UpdateError("official source returned an unexpected JSON shape")
-    return value
+        return _fetch_json(url)
+    except ElectricityRateError as error:
+        raise UpdateError("official source request or response was rejected") from error
 
 
 def parse_eia(payload: dict[str, Any], country: str, subdivision: str | None) -> dict[str, Any]:

@@ -191,7 +191,7 @@ def docx_values(root: ElementTree.Element, provenance: str):
 
 def shared_strings(archive: zipfile.ZipFile) -> list[str]:
     try:
-        root = ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
+        root = INSPECTOR.parse_inert_xml(archive.read("xl/sharedStrings.xml"))
     except KeyError:
         return []
     except ElementTree.ParseError as error:
@@ -297,7 +297,7 @@ def extract(data: bytes, format_id: str) -> dict[str, object]:
         shared = shared_strings(archive) if format_id == "xlsx" else []
         for provenance, name in parts:
             try:
-                root = ElementTree.fromstring(archive.read(name))
+                root = INSPECTOR.parse_inert_xml(archive.read(name))
             except (KeyError, ElementTree.ParseError) as error:
                 raise SemanticRejected("selected-xml-invalid") from error
             if depth(root) > LIMITS["maximumXmlNestingDepth"]:

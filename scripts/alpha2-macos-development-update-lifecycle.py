@@ -18,6 +18,7 @@ import tarfile
 import time
 from typing import Callable
 import urllib.request
+from http_transport import open_http
 
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -200,7 +201,7 @@ def packaged_health(executable: Path) -> None:
                 origin = match.group(0)
                 break
         require(bool(origin), "application-startup-failed")
-        with urllib.request.urlopen(origin + "/api/bootstrap", timeout=5) as response:
+        with open_http(origin + "/api/bootstrap", timeout=5) as response:
             bootstrap = json.load(response)
         require(bootstrap.get("version") == "0.4.0-alpha.2", "application-version-mismatch")
         require(bootstrap.get("runtime", {}).get("bindScope") == "loopback-only", "application-bind-scope-invalid")
@@ -214,7 +215,7 @@ def packaged_health(executable: Path) -> None:
             data=b"{}",
             headers={"Origin": origin, "Content-Type": "application/json", "X-Haven-Token": token, "Host": origin.removeprefix("http://")},
         )
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with open_http(request, timeout=10) as response:
             shutdown = json.load(response)
         require(shutdown.get("shutdownAccepted") is True, "application-shutdown-refused")
         process.wait(timeout=15)

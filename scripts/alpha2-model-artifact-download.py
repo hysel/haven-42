@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 import urllib.error
 import urllib.request
+from http_transport import open_http
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -160,7 +161,7 @@ def _pull(origin: str, name: str) -> tuple[int, int]:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=7200) as response:
+        with open_http(request, timeout=7200) as response:
             return _consume_pull_stream(response)
     except DownloadError:
         raise

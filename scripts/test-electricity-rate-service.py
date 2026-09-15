@@ -5,15 +5,45 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
+import urllib.request
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from electricity_rate_service import ElectricityRateError, lookup_official_rate  # noqa: E402
+import electricity_rate_service as SERVICE
 
 
 def main() -> None:
+    endpoint = SERVICE.EIA_ENDPOINT
+    for rejected in (
+        "file:///nonexistent-fixture", "https://[invalid/", endpoint.replace("https:", "http:"),
+        endpoint.replace("api.eia.gov", "api.eia.gov.example.invalid"),
+        endpoint + "unapproved-path", endpoint + "#fragment", "\n" + endpoint,
+    ):
+        with patch.object(SERVICE.urllib.request, "build_opener") as build:
+            try:
+                SERVICE._fetch_json(rejected)
+            except ElectricityRateError:
+                pass
+            else:
+                raise AssertionError("unapproved initial endpoint accepted")
+            build.assert_not_called()
+    request = urllib.request.Request(endpoint + "?api_key=fixture")
+    handler = SERVICE._OfficialRateRedirect()
+    for target in ("https://example.invalid/", SERVICE.EUROSTAT_ENDPOINT, endpoint + "extra", "http://127.0.0.1/"):
+        with patch.object(urllib.request.HTTPRedirectHandler, "redirect_request") as follow:
+            try:
+                handler.redirect_request(request, None, 302, "Found", {}, target)
+            except ElectricityRateError:
+                pass
+            else:
+                raise AssertionError("unapproved redirect accepted")
+            follow.assert_not_called()
+    safe_redirect = handler.redirect_request(request, None, 302, "Found", {}, endpoint + "?page=2")
+    assert safe_redirect.full_url == endpoint + "?page=2"
     eia_payload = {"response": {"data": [{
         "period": "2026-05", "stateid": "NY", "stateDescription": "New York",
         "sectorid": "RES", "price": "29.93", "price-units": "cents per kilowatt-hour",

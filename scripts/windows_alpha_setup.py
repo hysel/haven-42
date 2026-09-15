@@ -21,6 +21,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http_transport import open_http
 import zipfile
 import ctypes
 from ctypes import wintypes
@@ -1022,7 +1023,7 @@ def _provider_json(path: str, body: dict[str, Any] | None = None, timeout: int =
         method="GET" if data is None else "POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with open_http(request, timeout=timeout) as response:
             raw = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as error:
         if not 400 <= error.code <= 599:
@@ -1078,7 +1079,7 @@ def pull_registered_model(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=MODEL_PULL_SOCKET_TIMEOUT_SECONDS) as response:
+        with open_http(request, timeout=MODEL_PULL_SOCKET_TIMEOUT_SECONDS) as response:
             total = 0
             value: dict[str, Any] | None = None
             layer_progress: dict[str, int] = {}

@@ -15,6 +15,24 @@ class ContainerRejected(ValueError):
     pass
 
 
+class _NoDoctypeBuilder(ElementTree.TreeBuilder):
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        raise ContainerRejected("active-xml")
+
+
+def parse_inert_xml(value: bytes) -> ElementTree.Element:
+    """Reject DTDs at the parser boundary, including UTF-16 declarations."""
+    if len(value) > MAX_XML:
+        raise ContainerRejected("xml-budget-exceeded")
+    parser = ElementTree.XMLParser(target=_NoDoctypeBuilder())
+    root = ElementTree.fromstring(value, parser=parser)
+    # Inspect decoded content too: byte substrings alone miss UTF-16 markers.
+    decoded = ElementTree.tostring(root, encoding="unicode").upper()
+    if "VBAPROJECT" in decoded or "MACROENABLED" in decoded:
+        raise ContainerRejected("macro-content")
+    return root
+
+
 REQUIRED = {
     "docx": {"[Content_Types].xml", "_rels/.rels", "word/document.xml"},
     "xlsx": {"[Content_Types].xml", "_rels/.rels", "xl/workbook.xml"},
@@ -141,7 +159,7 @@ def inspect(data: bytes, format_id: str) -> dict[str, object]:
             if b"VBAPROJECT" in upper or b"MACROENABLED" in upper:
                 raise ContainerRejected("macro-content")
             try:
-                root = ElementTree.fromstring(value)
+                root = parse_inert_xml(value)
             except ElementTree.ParseError as error:
                 raise ContainerRejected("malformed-xml") from error
             if lowered.endswith(".rels"):

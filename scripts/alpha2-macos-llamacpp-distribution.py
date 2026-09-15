@@ -101,7 +101,7 @@ def extract_members(archive: tarfile.TarFile, root: Path, members: list[tarfile.
         os.chmod(directory, stat.S_IMODE(mode))
 
 
-def run(arguments: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+def run(arguments: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         arguments,
         cwd=cwd,
@@ -109,7 +109,7 @@ def run(arguments: list[str], *, cwd: Path | None = None) -> subprocess.Complete
         text=True,
         timeout=30,
         shell=False,
-        env={"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(cwd or Path("/tmp"))},
+        env={"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(cwd)},
     )
 
 

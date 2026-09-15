@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,6 +62,44 @@ class MacModelQualificationTests(unittest.TestCase):
         self.assertEqual(MODULE.parse_json_object('{"path":"app/main.py","code":"pass"}')["path"], "app/main.py")
         self.assertIsNone(MODULE.parse_json_object('```json\n{"path":"app/main.py"}\n```'))
         self.assertIsNone(MODULE.parse_json_object("[]"))
+
+    def test_add_screen_accepts_only_requested_structure_without_execution(self) -> None:
+        valid = "def add(a: int, b: int) -> int:\n    return a + b\n"
+        self.assertTrue(MODULE.check_add_function(valid))
+        self.assertTrue(MODULE.check_add_function("# harmless comment\n" + valid))
+        for hostile in (
+            "import os\n" + valid,
+            "raise SystemExit()\n" + valid,
+            "@print('side effect')\n" + valid,
+            valid.replace("b: int", "b: int = print('side effect')"),
+            valid.replace("a: int", "a: print('side effect')"),
+            valid.replace("a + b", "5"),
+            valid.replace("a + b", "__import__('os').getcwd()"),
+            valid + "add(2, 3)\n",
+            valid.replace("return a + b", "while True: pass"),
+            valid.replace("return a + b", "yield a + b"),
+            valid + "#" * 4097,
+            "def add(:",
+        ):
+            with self.subTest(code=hostile[:80]):
+                self.assertFalse(MODULE.check_add_function(hostile))
+
+    def test_code_cell_uses_nonexecuting_screen_and_still_unloads(self) -> None:
+        valid = "def add(a: int, b: int) -> int:\n    return a + b\n"
+        for code, path, expected in (
+            (valid, "app/main.py", "passed"),
+            ("raise SystemExit()\n" + valid, "app/main.py", "failed"),
+            (valid, "other.py", "failed"),
+        ):
+            response = {"response": json.dumps({"path": path, "code": code})}
+            with patch.object(MODULE, "request_json", return_value=response), \
+                 patch.object(MODULE, "residency", return_value={}), \
+                 patch.object(MODULE, "generation_metrics", return_value={}), \
+                 patch.object(MODULE, "unload", return_value=True) as unload:
+                result, metrics = MODULE.run_code_cell("http://127.0.0.1:11434", "fixture")
+            self.assertEqual(result, {"status": expected, "responseRetained": False})
+            self.assertTrue(metrics["unloadPassed"])
+            unload.assert_called_once()
 
 
 if __name__ == "__main__":

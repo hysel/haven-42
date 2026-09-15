@@ -44,10 +44,16 @@ jobs:
 
       - name: Clone wiki
         shell: bash
-        run: git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.wiki.git" "$RUNNER_TEMP/haven-42.wiki"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: "0"
+        run: git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.wiki.git" "$RUNNER_TEMP/haven-42.wiki"
 
       - name: Verify mapped wiki pages
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: "0"
         run: |
           for attempt in 1 2 3; do
             if ./scripts/sync-wiki.linux.sh --wiki-path "$RUNNER_TEMP/haven-42.wiki" --check; then
@@ -55,7 +61,7 @@ jobs:
             fi
             if [ "$attempt" -lt 3 ]; then
               sleep 5
-              git -C "$RUNNER_TEMP/haven-42.wiki" pull --ff-only
+              git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -C "$RUNNER_TEMP/haven-42.wiki" pull --ff-only
             fi
           done
           exit 1

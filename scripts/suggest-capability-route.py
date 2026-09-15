@@ -3,6 +3,7 @@ import argparse
 import json
 import re
 import urllib.request
+from http_transport import open_http
 
 
 parser = argparse.ArgumentParser(description="Ask an optional LLM for an untrusted capability suggestion without invoking it.")
@@ -33,7 +34,7 @@ if args.execute:
         schema = {"type": "object", "properties": {"capabilityId": {"type": ["string", "null"]}, "needsClarification": {"type": "boolean"}, "clarificationQuestion": {"type": ["string", "null"]}}, "required": ["capabilityId", "needsClarification", "clarificationQuestion"]}
         body = json.dumps({"model": args.model, "stream": False, "format": schema, "messages": [{"role": "system", "content": system}, {"role": "user", "content": args.text}], "options": {"temperature": 0}}).encode("utf-8")
         request = urllib.request.Request(args.ollama_base_url.rstrip("/") + "/api/chat", data=body, headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(request, timeout=args.timeout_seconds) as stream:
+        with open_http(request, timeout=args.timeout_seconds) as stream:
             response = json.load(stream)
         provider_source = "ollama-chat"
     raw = str(response.get("message", {}).get("content", ""))

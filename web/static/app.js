@@ -4210,7 +4210,11 @@ function addMessage(role, content, label, answerReportIdentity = null) {
   );
   if (wasFollowing) {
     state.chatAutoFollow = true;
-    const scrollToLatest = () => messages.scrollTo({ top: messages.scrollHeight, behavior: "auto" });
+    const scrollToLatest = () => {
+      // A reader may scroll up after the immediate update but before this frame.
+      // Never let queued layout work override that newer intent.
+      if (state.chatAutoFollow) messages.scrollTo({ top: messages.scrollHeight, behavior: "auto" });
+    };
     scrollToLatest();
     window.requestAnimationFrame(scrollToLatest);
   }

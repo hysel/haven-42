@@ -12,6 +12,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from http_transport import open_http
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -206,7 +207,7 @@ def vram_record(size, available, source):
 
 def get_text(url, timeout):
     request = urllib.request.Request(url, headers={"User-Agent": "Haven-42-model-discovery/2"})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with open_http(request, timeout=timeout) as response:
         return response.read().decode("utf-8", errors="replace")
 
 

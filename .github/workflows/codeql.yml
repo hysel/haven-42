@@ -1,4 +1,6 @@
-name: CodeQL
+# Historical filename retained for existing tooling and evidence links.
+# Owner-approved Bandit gate; not equivalent to CodeQL data-flow analysis.
+name: Python security
 
 on:
   push:
@@ -9,26 +11,34 @@ on:
     - cron: "23 6 * * 1"
 
 concurrency:
-  group: codeql-${{ github.workflow }}-${{ github.ref }}-${{ github.event.action || 'push' }}
+  group: python-security-${{ github.workflow }}-${{ github.ref }}-${{ github.event.action || 'push' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
-  analyze-python:
-    name: CodeQL Python analysis
-    runs-on: ubuntu-latest
+  security-python:
+    name: Python security scan
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0 release, 2026-09-09
+      - name: Set up scanner Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
-          languages: python
-      - name: Analyze
-        uses: github/codeql-action/analyze@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0 release, 2026-09-09
+          python-version: "3.14.6"
+      - name: Install hash-locked security tooling
+        run: |
+          python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r .github/requirements-security.txt
+      - name: Test scanner failure handling
+        run: python scripts/test-python-security-scan.py
+      - name: Test bounded HTTP transport
+        run: python scripts/test-http-transport.py
+      - name: Scan every tracked Python source
+        run: python scripts/run-python-security-scan.py

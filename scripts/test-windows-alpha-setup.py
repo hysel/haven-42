@@ -231,11 +231,11 @@ def main() -> int:
         }) + "\n").encode("utf-8"),
         b'{"status":"success"}\n',
     ]
-    original_urlopen = MODULE.urllib.request.urlopen
+    original_urlopen = MODULE.open_http
     original_provider_json = MODULE._provider_json
     observed_progress = []
     try:
-        MODULE.urllib.request.urlopen = lambda *_args, **_kwargs: PullResponse(pull_records)
+        MODULE.open_http = lambda *_args, **_kwargs: PullResponse(pull_records)
         MODULE._provider_json = lambda path, *_args, **_kwargs: {
             "models": [{"name": model["name"], "digest": model["manifestDigest"]}],
         } if path == "/api/tags" else {}
@@ -250,7 +250,7 @@ def main() -> int:
         ]
         checks += 2
     finally:
-        MODULE.urllib.request.urlopen = original_urlopen
+        MODULE.open_http = original_urlopen
         MODULE._provider_json = original_provider_json
 
     approvals = MODULE.ApprovalStore("a" * 16)
