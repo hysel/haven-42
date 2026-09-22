@@ -4,12 +4,39 @@
 
 ## Status
 
-> **Current release:** Windows `0.4.0-alpha.1` is available as an unsigned
-> prerelease for invited testing. It is not signed, installer-backed, stable,
-> or production-ready.
+> **Current release:** [`0.4.0-alpha.2`](https://github.com/hysel/haven-42/releases/tag/v0.4.0-alpha.2)
+> was published on September 7, 2026 as a GitHub prerelease with Windows x64
+> (signed), Linux x64 (unsigned), and macOS ARM64 (signed and notarized) packages.
+> It remains experimental, not stable or production-ready. Publication does not
+> mean every originally planned Alpha 2 gate passed; the release notes disclose
+> limitations, including deferred manual accessibility coverage.
 >
-> **Current development target:** `0.4.0-alpha.2` for separately validated
-> Windows x64 and Linux x64 candidates. Promotion has not occurred.
+> **Next core stage:** Alpha 3 under the existing release gates. Older Alpha 2
+> preparation, signing, and platform-blocker descriptions below are historical
+> planning records, not current release availability. Unresolved technical gates
+> remain open until their own evidence establishes closure.
+
+### Education readiness proposal — reserved Milestone 30
+
+Plan a managed school deployment mode of the existing application, not a fork.
+The [education execution plan](docs/education-readiness-plan.md) defines scope,
+task ownership, dependencies, acceptance evidence, and the decisions still needed.
+The initial proposal is a US, teacher-supervised, local-only staff pilot using
+synthetic data; jurisdiction, student ages, and any student deployment require
+separate confirmation. No education compliance or classroom-readiness claim is made.
+
+Shared work stays under Milestones 21, 22, 26, and 27; controlled web research
+remains under Milestone 28. Education acceptance is separate from home-user
+release promotion. The proposed stage alignment is staff-only foundations during
+Alpha 3, a separately approved supervised pilot no earlier than Beta readiness,
+and scope-specific acceptance before any school-ready claim.
+
+Milestone 29 is reserved by the parked internationalization planning work. Neither
+that branch nor its runtime proposals are imported here. Milestone 30 remains a
+proposal outside the registered 1–28 inventory until a reviewed inventory update
+changes the status contract, verifier, tests, architecture summary, and task ledger
+together. This proposal does not authorize model downloads, hardware tests,
+signing, software deployment, or changes to personal-use defaults.
 
 ### At a glance
 

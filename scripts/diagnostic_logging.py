@@ -252,6 +252,44 @@ class DiagnosticLogger:
                 },
             }
 
+    def _write_report(self, target: Path, report: dict[str, Any]) -> None:
+        """Write an exclusive report; remove only our own file on failure.
+
+        Serialize and bound before creating anything. The caller holds the lock
+        and has validated the report directory. Never remove a collided filename
+        or an entry replaced by another actor while this write was in progress.
+        """
+        payload = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        if len(payload) > MAX_REPORT_FILE_BYTES:
+            raise DiagnosticLogError("diagnostic-report-too-large")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        descriptor = os.open(target, flags, 0o600)
+        identity = os.fstat(descriptor)
+        finished = False
+        try:
+            try:
+                handle = os.fdopen(descriptor, "wb")
+            except BaseException:
+                os.close(descriptor)
+                raise
+            with handle:
+                if handle.write(payload) != len(payload):
+                    raise OSError("diagnostic-report-short-write")
+                handle.flush()
+                os.fsync(handle.fileno())
+            finished = True
+        finally:
+            if not finished:
+                try:
+                    current = target.lstat()
+                except FileNotFoundError:
+                    pass
+                else:
+                    if stat.S_ISREG(current.st_mode) and os.path.samestat(identity, current):
+                        target.unlink()
+
     def save_support_report(self) -> dict[str, Any]:
         with self._lock:
             if self._removed_for_session:
@@ -284,16 +322,7 @@ class DiagnosticLogger:
                 "automaticUpload": False,
             }
             target = reports / name
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-            descriptor = os.open(target, flags, 0o600)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                json.dump(report, handle, indent=2, sort_keys=True)
-                handle.write("\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            if target.stat().st_size > MAX_REPORT_FILE_BYTES:
-                target.unlink(missing_ok=True)
-                raise DiagnosticLogError("diagnostic-report-too-large")
+            self._write_report(target, report)
             return {"saved": True, "fileName": name, "directoryName": LOG_DIRECTORY_NAME}
 
     def save_answer_report(
@@ -356,18 +385,7 @@ class DiagnosticLogger:
                 "automaticUpload": False,
             }
             target = reports / name
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-            if hasattr(os, "O_NOFOLLOW"):
-                flags |= os.O_NOFOLLOW
-            descriptor = os.open(target, flags, 0o600)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                json.dump(report, handle, indent=2, sort_keys=True)
-                handle.write("\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            if target.stat().st_size > MAX_REPORT_FILE_BYTES:
-                target.unlink(missing_ok=True)
-                raise DiagnosticLogError("diagnostic-report-too-large")
+            self._write_report(target, report)
             self._available = True
             self._error = None
             return {
