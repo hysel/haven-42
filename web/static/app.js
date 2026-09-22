@@ -6102,6 +6102,8 @@ byId("text-form").addEventListener("submit", async (event) => {
       images: state.contextImages.map(({ dataUrl: _dataUrl, ...image }) => image),
       contextConsent: hasContext && state.providerTrustScope === "trusted-lan",
     });
+    // A response already in flight must not replace the user's Stop intent.
+    if (execution.cancelRequested) throw new Error("text-request-cancelled");
     if (
       !result.context
       || result.context.fileCount !== state.contextFiles.length

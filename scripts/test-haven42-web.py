@@ -801,7 +801,7 @@ def main() -> int:
     tracked_response = ClosingResponse()
     state._register_text_response(cancellation_id, tracked_response)
     assert state.cancel_text_request("b" * 32) == {
-        "cancelAccepted": False, "alreadyComplete": True,
+        "cancelAccepted": True, "alreadyComplete": False,
     }
     assert not cancellation_event.is_set() and not tracked_response.closed
     assert state.cancel_text_request(cancellation_id) == {
@@ -810,6 +810,33 @@ def main() -> int:
     assert cancellation_event.is_set() and tracked_response.closed
     state._finish_text_request(cancellation_id)
     checks += 3
+    # Cancel-before-admission remains cancelled, including repeated admission.
+    for _ in range(2):
+        try:
+            state._open_text_request("b" * 32)
+        except WEB.WebRequestError as error:
+            assert error.code == "text-request-cancelled"
+        else:
+            raise AssertionError("early cancellation was lost")
+        assert state.active_text_request_id is None
+        checks += 1
+    # Bound unknown-ID retention, reject overflow rather than evicting live intent.
+    cancellation_clock = WEB.time.monotonic() + WEB.TEXT_CANCELLATION_RETENTION_SECONDS + 1
+    with patch.object(WEB.time, "monotonic", return_value=cancellation_clock):
+        for index in range(WEB.MAX_PENDING_TEXT_CANCELLATIONS):
+            state.cancel_text_request(f"{index:032x}")
+        state.cancel_text_request(f"{0:032x}")
+        try:
+            state.cancel_text_request("f" * 32)
+        except WEB.WebRequestError as error:
+            assert error.code == "text-cancellation-capacity" and error.status == 429
+        else:
+            raise AssertionError("unbounded cancellation retention")
+    with patch.object(WEB.time, "monotonic", return_value=cancellation_clock + 301):
+        event = state._open_text_request("f" * 32)
+        assert not event.is_set() and not state.pending_text_cancellations
+        state._finish_text_request("f" * 32)
+    checks += 2
     invalid_assurance_state = WEB.HavenState(
         diagnostic_root=DIAGNOSTIC_TEST_ROOT,
         assurance_provider=lambda: {
@@ -1119,7 +1146,7 @@ def main() -> int:
             origin + "/api/text/cancel", "POST", {"requestId": "c" * 32}, token, origin,
         )
         assert status == 200 and stale_cancel == {
-            "cancelAccepted": False, "alreadyComplete": True,
+            "cancelAccepted": True, "alreadyComplete": False,
         }
         checks += 1
 

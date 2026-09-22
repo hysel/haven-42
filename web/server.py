@@ -187,6 +187,8 @@ MAX_TEXT_REQUEST_BYTES = 12 * 1024 * 1024
 MAX_CONVERSATION_BYTES = 64 * 1024
 MAX_MESSAGE_BYTES = 32 * 1024
 MAX_CHAT_RESPONSE_BYTES = 1024 * 1024
+MAX_PENDING_TEXT_CANCELLATIONS = 128
+TEXT_CANCELLATION_RETENTION_SECONDS = 300
 MAX_PENDING_ANSWER_REPORTS = 20
 ANSWER_REPORT_TOKEN = re.compile(r"[a-f0-9]{32}")
 RESEARCH_APPROVAL_TOKEN = re.compile(r"[a-f0-9]{32}")
@@ -1409,6 +1411,7 @@ class HavenState:
         self.active_text_request_id: str | None = None
         self.active_text_cancel_event: threading.Event | None = None
         self.active_text_response: Any | None = None
+        self.pending_text_cancellations: dict[str, float] = {}
         self.readiness_lock = threading.Lock()
         self.image_lock = threading.Lock()
         self.image_base_url: str | None = None
@@ -3334,8 +3337,19 @@ class HavenState:
                 self.used_models.discard(target)
         return unloaded
 
+    def _prune_text_cancellations(self) -> None:
+        # Caller holds text_request_lock. Retain only bounded, memory-only IDs.
+        now = time.monotonic()
+        self.pending_text_cancellations = {
+            key: expiry for key, expiry in self.pending_text_cancellations.items()
+            if expiry > now
+        }
+
     def _open_text_request(self, request_id: str) -> threading.Event:
         with self.text_request_lock:
+            self._prune_text_cancellations()
+            if request_id in self.pending_text_cancellations:
+                raise WebRequestError("text-request-cancelled", HTTPStatus.CONFLICT)
             if self.active_text_request_id is not None:
                 raise WebRequestError("text-request-already-running", HTTPStatus.CONFLICT)
             event = threading.Event()
@@ -3374,9 +3388,19 @@ class HavenState:
         response = None
         with self.text_request_lock:
             if self.active_text_request_id != request_id or self.active_text_cancel_event is None:
-                return {"cancelAccepted": False, "alreadyComplete": True}
-            self.active_text_cancel_event.set()
-            response = self.active_text_response
+                # HTTP handlers may run out of order: unknown does not mean complete.
+                self._prune_text_cancellations()
+                if (
+                    request_id not in self.pending_text_cancellations
+                    and len(self.pending_text_cancellations) >= MAX_PENDING_TEXT_CANCELLATIONS
+                ):
+                    raise WebRequestError("text-cancellation-capacity", HTTPStatus.TOO_MANY_REQUESTS)
+                self.pending_text_cancellations[request_id] = (
+                    time.monotonic() + TEXT_CANCELLATION_RETENTION_SECONDS
+                )
+            else:
+                self.active_text_cancel_event.set()
+                response = self.active_text_response
         if response is not None:
             try:
                 response.close()

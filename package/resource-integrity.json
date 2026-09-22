@@ -13,8 +13,8 @@
     },
     {
       "path": "web/static/app.js",
-      "sha256": "8bb24bde40fd32f7b2436427bf653b6ee2cca80ab3203698a5cfd653180354ed",
-      "sizeBytes": 331364
+      "sha256": "8e0b1404ddba743d3dd92115acf6bc927ecf94785cd15f9bf254fce15feb3f36",
+      "sizeBytes": 331519
     },
     {
       "path": "web/static/styles.css",
