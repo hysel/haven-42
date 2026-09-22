@@ -2819,37 +2819,69 @@ try {
   checks += 16;
   trace("chat-text-size-verified");
 
-  const messagesBeforeStop = await cdp.evaluate("state.messages.length");
-  await cdp.evaluate(`(() => {
-    document.querySelector('#prompt').value = 'stop browser generation';
-    document.querySelector('#text-form').requestSubmit();
-  })()`);
-  await waitFor(() => cdp.evaluate(
-    "!document.querySelector('#stop-generation').classList.contains('hidden') && document.querySelector('#send-button').classList.contains('hidden')",
-  ));
-  await cdp.evaluate("document.querySelector('#stop-generation').click()");
-  await waitFor(() => cdp.evaluate(
-    "document.querySelector('#text-status').textContent === 'Generation stopped'",
-  ));
-  const stoppedGeneration = await cdp.evaluate(`({
-    prompt: document.querySelector('#prompt').value,
-    messages: state.messages.length,
-    stopHidden: document.querySelector('#stop-generation').classList.contains('hidden'),
-    sendVisible: !document.querySelector('#send-button').classList.contains('hidden'),
-    taskEvent: document.querySelector('#task-event').textContent,
-    connectionErrorHidden: document.querySelector('#connection-error').classList.contains('hidden')
-  })`);
-  if (
-    stoppedGeneration.prompt !== "stop browser generation"
-    || stoppedGeneration.messages !== messagesBeforeStop
-    || !stoppedGeneration.stopHidden
-    || !stoppedGeneration.sendVisible
-    || !stoppedGeneration.taskEvent.includes("Generation stopped")
-    || !stoppedGeneration.connectionErrorHidden
-    || cancelledChatConnections !== 1
-  ) throw new Error(`stop-generation:${JSON.stringify(stoppedGeneration)}:${cancelledChatConnections}`);
-  checks += 7;
-  trace("stop-generation-verified");
+  for (const cancelPhase of ["before-admission", "streaming", "completed-response"]) {
+    const messagesBeforeStop = await cdp.evaluate("state.messages.length");
+    const requestsBeforeStop = chatPayloads.length;
+    // Control ordering, not API results: both requests still reach the real server.
+    if (cancelPhase !== "streaming") await cdp.evaluate(`(() => {
+      const originalFetch = window.fetch;
+      let releaseText;
+      window.testTextResponseReady = false;
+      const cancelled = new Promise((resolve) => { releaseText = resolve; });
+      window.fetch = async (input, options) => {
+        if (input === '/api/text' && ${cancelPhase === "before-admission"}) await cancelled;
+        const response = await originalFetch(input, options);
+        if (input === '/api/text' && ${cancelPhase === "completed-response"}) {
+          window.testTextResponseReady = true;
+          await cancelled;
+        }
+        if (input === '/api/text/cancel') {
+          releaseText();
+          window.fetch = originalFetch;
+        }
+        return response;
+      };
+    })()`);
+    const stopPrompt = cancelPhase === "streaming" ? "stop browser generation" : "cancel ordered generation";
+    await cdp.evaluate(`(() => {
+      document.querySelector('#prompt').value = ${JSON.stringify(stopPrompt)};
+      document.querySelector('#text-form').requestSubmit();
+    })()`);
+    await waitFor(() => cdp.evaluate(
+      "!document.querySelector('#stop-generation').classList.contains('hidden') && document.querySelector('#send-button').classList.contains('hidden')",
+    ));
+    if (cancelPhase === "streaming") await waitFor(() => chatPayloads.length === requestsBeforeStop + 1);
+    if (cancelPhase === "completed-response") await waitFor(() => cdp.evaluate("window.testTextResponseReady"));
+    await cdp.evaluate("document.querySelector('#stop-generation').click()");
+    try {
+      await waitFor(() => cdp.evaluate(
+        "document.querySelector('#text-status').textContent === 'Generation stopped'",
+      ));
+    } catch (error) {
+      const status = await cdp.evaluate("document.querySelector('#text-status').textContent");
+      throw new Error(`stop-generation-status:${cancelPhase}:${status}`, { cause: error });
+    }
+    const stoppedGeneration = await cdp.evaluate(`({
+      prompt: document.querySelector('#prompt').value,
+      messages: state.messages.length,
+      stopHidden: document.querySelector('#stop-generation').classList.contains('hidden'),
+      sendVisible: !document.querySelector('#send-button').classList.contains('hidden'),
+      taskEvent: document.querySelector('#task-event').textContent,
+      connectionErrorHidden: document.querySelector('#connection-error').classList.contains('hidden')
+    })`);
+    if (
+      stoppedGeneration.prompt !== stopPrompt
+      || stoppedGeneration.messages !== messagesBeforeStop
+      || !stoppedGeneration.stopHidden
+      || !stoppedGeneration.sendVisible
+      || !stoppedGeneration.taskEvent.includes("Generation stopped")
+      || !stoppedGeneration.connectionErrorHidden
+      || chatPayloads.length !== requestsBeforeStop + (cancelPhase === "before-admission" ? 0 : 1)
+      || cancelledChatConnections !== (cancelPhase === "before-admission" ? 0 : 1)
+    ) throw new Error(`stop-generation:${cancelPhase}:${JSON.stringify(stoppedGeneration)}:${cancelledChatConnections}`);
+    checks += 8;
+    trace(`stop-generation-${cancelPhase}-verified`);
+  }
 
   const writingRequestsBefore = chatPayloads.length;
   const writingSuggestion = await cdp.evaluate(`(() => {
