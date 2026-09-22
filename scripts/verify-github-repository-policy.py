@@ -41,6 +41,27 @@ def verify_workflow_safety(workflows: dict[str, str]) -> None:
     }:
         raise PolicyError("unexpected-workflow-inventory")
     combined = "\n".join(workflows[name] for name in sorted(workflows))
+    attest_job = dict(workflow_jobs(workflows["validate-pack.yml"], "validate-pack.yml")).get("attest-development", "")
+    required_attestation_lines = (
+        "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'",
+        "    needs: package",
+        "      - name: Reverify every downloaded native artifact set",
+        "      - name: Attest unsigned archive build provenance",
+        "        if: github.event.repository.private == false",
+        "      - name: Report unavailable private-repository attestation",
+        "        if: github.event.repository.private == true",
+    )
+    if (any(line not in attest_job.splitlines() for line in required_attestation_lines)
+            or "continue-on-error:" in attest_job or "|| true" in attest_job
+            or attest_job.count("        if:") != 2
+            or "no attestation was created" not in attest_job
+            or "does not satisfy release or updater attestation requirements" not in attest_job
+            or attest_job.index("Reverify every downloaded") > attest_job.index("Attest unsigned archive build provenance")):
+        raise PolicyError("attestation-availability-boundary-invalid")
+    # Bind the visibility checks to their actual steps, not arbitrary markers.
+    if ("- name: Attest unsigned archive build provenance\n        if: github.event.repository.private == false\n        uses: actions/attest@" not in attest_job
+            or "- name: Report unavailable private-repository attestation\n        if: github.event.repository.private == true\n        shell: bash" not in attest_job):
+        raise PolicyError("attestation-availability-boundary-invalid")
     for name, text in workflows.items():
         header = text.split("\njobs:\n", 1)[0]
         expected_cancel = "false" if name == "windows-artifact-signing.yml" else "true"
@@ -304,10 +325,12 @@ def verify_static(policy: dict) -> None:
     if policy["artifactAttestations"] != {
         "enabled": True,
         "trigger": "push-main-after-native-package-success",
+        "availability": "public-repository-only",
+        "privateRepositoryBehavior": "verify-artifacts-report-unavailable-no-promotion",
         "subjects": "unsigned-development-archives-only",
         "action": "actions/attest",
         "actionCommit": "1e69f48acb82d1966a394da916b4c1698aa569d6",
-        "actionRelease": "v4.2.1",
+        "actionRelease": "v4.2.2",
         "requiredJobPermissions": [
             "actions:read",
             "artifact-metadata:write",
@@ -469,6 +492,13 @@ def run_self_tests() -> int:
         for path in sorted((ROOT / ".github/workflows").glob("*.yml"))
     }
     cases = (
+        ("if: github.event.repository.private == false", "if: false", "attestation-availability-boundary-invalid"),
+        ("if: github.event.repository.private == true", "if: false", "attestation-availability-boundary-invalid"),
+        ("if: github.event.repository.private == false", "if: github.event.repository.private == true", "attestation-availability-boundary-invalid"),
+        ("      - name: Attest unsigned archive build provenance", "      - name: Attest unsigned archive build provenance\n        continue-on-error: true", "attestation-availability-boundary-invalid"),
+        ("no attestation was created", "attestation successful", "attestation-availability-boundary-invalid"),
+        ("does not satisfy release or updater attestation requirements", "satisfies release requirements", "attestation-availability-boundary-invalid"),
+        ("      - name: Reverify every downloaded native artifact set", "      - name: Reverify every downloaded native artifact set\n        if: false", "attestation-availability-boundary-invalid"),
         ("--require-hashes --only-binary=:all:", "--only-binary=:all:", "python-security-scanner-gate-incomplete"),
         ("run: python scripts/run-python-security-scan.py", "run: python scripts/run-python-security-scan.py || true", "python-security-scanner-gate-incomplete"),
         ("  security-python:\n", "  security-python:\n    if: false\n", "python-security-scanner-gate-incomplete"),

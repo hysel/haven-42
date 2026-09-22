@@ -46,10 +46,12 @@
   "artifactAttestations": {
     "enabled": true,
     "trigger": "push-main-after-native-package-success",
+    "availability": "public-repository-only",
+    "privateRepositoryBehavior": "verify-artifacts-report-unavailable-no-promotion",
     "subjects": "unsigned-development-archives-only",
     "action": "actions/attest",
     "actionCommit": "1e69f48acb82d1966a394da916b4c1698aa569d6",
-    "actionRelease": "v4.2.1",
+    "actionRelease": "v4.2.2",
     "requiredJobPermissions": [
       "actions:read",
       "artifact-metadata:write",
