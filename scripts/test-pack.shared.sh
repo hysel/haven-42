@@ -2550,6 +2550,8 @@ test_local_web_mvp() {
   python3 "$REPO_ROOT/scripts/test-windows-alpha-setup.py" || return 1
   python3 "$REPO_ROOT/scripts/test-windows-alpha-job-lifecycle.py" || return 1
   python3 "$REPO_ROOT/scripts/test-diagnostic-logging.py" || return 1
+  python3 "$REPO_ROOT/scripts/test-education-policy.py" || return 1
+  python3 "$REPO_ROOT/scripts/test-education-evaluation.py" || return 1
   python3 "$REPO_ROOT/scripts/test-windows-user-paths.py" || return 1
   python3 "$REPO_ROOT/scripts/test-windows-alpha-web-policy.py" || return 1
   python3 "$REPO_ROOT/scripts/test-alpha-platform.py" || return 1

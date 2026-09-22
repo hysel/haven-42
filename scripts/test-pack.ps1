@@ -5904,6 +5904,8 @@ Invoke-PackTest "system readiness and setup planning remain effect free" {
         "scripts/test-windows-alpha-setup.py",
         "scripts/test-windows-alpha-job-lifecycle.py",
         "scripts/test-diagnostic-logging.py",
+        "scripts/test-education-policy.py",
+        "scripts/test-education-evaluation.py",
         "scripts/test-windows-user-paths.py",
         "scripts/test-windows-alpha-web-policy.py",
         "scripts/test-alpha-platform.py",

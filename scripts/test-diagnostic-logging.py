@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import ast
+import errno
 import json
 import os
 import stat
@@ -34,6 +35,82 @@ def assert_private(summary: dict) -> None:
 
 
 def main() -> int:
+    # A failed export must not consume a report slot or leave a corrupt file.
+    for answer in (False, True):
+        for failure in (OSError(errno.ENOSPC, "synthetic disk full"), KeyboardInterrupt()):
+            with tempfile.TemporaryDirectory(prefix="haven42-report-interruption-") as raw:
+                logger = LOGS.DiagnosticLogger("0.4.0-alpha.2", log_root(Path(raw)))
+                try:
+                    previous = logger.save_support_report()
+                    previous_path = logger.root / "Reports" / previous["fileName"]
+                    previous_bytes = previous_path.read_bytes()
+                    # Answer reporting also writes an event; fail only report fsync.
+                    real_fsync = LOGS.os.fsync
+                    def fail_report_sync(descriptor):
+                        if os.fstat(descriptor).st_size > 0:
+                            for candidate in (logger.root / "Reports").iterdir():
+                                if candidate.name != previous["fileName"] and os.path.samestat(candidate.stat(), os.fstat(descriptor)):
+                                    raise failure
+                        return real_fsync(descriptor)
+                    with patch.object(LOGS.os, "fsync", side_effect=fail_report_sync):
+                        try:
+                            if answer:
+                                logger.save_answer_report("incorrect", "general.chat", "fixture:small", "a" * 64, "1.0", "")
+                            else:
+                                logger.save_support_report()
+                            raise AssertionError("failed report write claimed success")
+                        except (OSError, KeyboardInterrupt) as error:
+                            assert error is failure
+                    assert previous_path.read_bytes() == previous_bytes
+                    assert list((logger.root / "Reports").iterdir()) == [previous_path], "partial report survived"
+                    assert logger.save_support_report()["saved"] is True
+                finally:
+                    logger.close()
+    print("Interrupted support/answer export cleanup passed: 4 cases.")
+    with tempfile.TemporaryDirectory(prefix="haven42-report-owned-file-") as raw:
+        logger = LOGS.DiagnosticLogger("0.4.0-alpha.2", log_root(Path(raw)))
+        try:
+            previous = logger.save_support_report()
+            target = logger.root / "Reports" / previous["fileName"]
+            original = target.read_bytes()
+            try:
+                logger._write_report(target, {"fixture": True})
+                raise AssertionError("existing report overwritten")
+            except FileExistsError:
+                pass
+            assert target.read_bytes() == original
+            new_target = target.with_name("support-report-0000000000000000.json")
+            try:
+                logger._write_report(new_target, {"fixture": "x" * LOGS.MAX_REPORT_FILE_BYTES})
+                raise AssertionError("oversized report accepted")
+            except LOGS.DiagnosticLogError as error:
+                assert str(error) == "diagnostic-report-too-large"
+            assert not new_target.exists()
+            with patch.object(LOGS.os, "fdopen", side_effect=OSError("synthetic open failure")):
+                try:
+                    logger._write_report(new_target, {"fixture": True})
+                    raise AssertionError("stream-open failure ignored")
+                except OSError:
+                    pass
+            assert not new_target.exists()
+        finally:
+            logger.close()
+    print("Report collision, pre-write bounds and stream-open cleanup passed: 3 cases.")
+    with tempfile.TemporaryDirectory(prefix="haven42-report-sentinel-") as raw:
+        logger = LOGS.DiagnosticLogger("0.4.0-alpha.2", log_root(Path(raw)))
+        try:
+            sentinel = "SYNTHETIC_PRIVATE_TESTER_NOTE"
+            answer = logger.save_answer_report("other", "general.chat", "fixture:small", "a" * 64, "1.0", sentinel)
+            answer_path = logger.root / "Reports" / answer["fileName"]
+            assert sentinel in answer_path.read_text(encoding="utf-8"), "explicit note behavior changed"
+            with patch.object(logger, "_write_event", side_effect=OSError(sentinel)):
+                assert not logger.record("storage", "WRITE_FAILED", "failed")
+            assert sentinel not in json.dumps(logger.summary())
+            support = logger.save_support_report()
+            assert sentinel not in (logger.root / "Reports" / support["fileName"]).read_text(encoding="utf-8")
+        finally:
+            logger.close()
+    print("Support export excludes explicit answer notes and raw errors: passed.")
     if os.name == "nt":
         with tempfile.TemporaryDirectory(prefix="haven42-readonly-log-regression-") as raw:
             root = log_root(Path(raw))

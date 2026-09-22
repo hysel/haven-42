@@ -5,6 +5,15 @@ The recovered 374-task local-batch plan is reconciled separately in
 blocked, deferred, and not-started records must not be inferred from the parent
 checkbox totals below.
 
+## Education readiness planning
+
+Education planning is tracked in the [education execution backlog](docs/education-readiness-plan.md#execution-backlog).
+EDU-000 records the initial planning baseline; EDU-001 through EDU-012 remain
+open proposals with explicit owners, dependencies, and acceptance gates. They are
+not completed work or additional registered milestone parent checkboxes. EDU-002
+owns their coordinated registration in the status and closure ledgers; the existing
+45-item ledger must not be interpreted as covering these proposed tasks.
+
 ## Product and IDE package split
 
 - [x] Separate the Continue, Aider, and OpenCode setup experience from the
