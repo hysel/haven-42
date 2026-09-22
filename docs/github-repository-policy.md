@@ -32,8 +32,18 @@ The three package jobs live in `Validate Pack` beside repository validation so o
 required check. It is skipped for pull requests and runs only on a push to
 `main` after all three package jobs succeed. This prevents untrusted
 pull-request code from receiving OIDC or attestation-write authority while
-still binding the resulting main-branch unsigned archives to their hosted
-build.
+still allowing hosted provenance when the repository supports it. Every main
+run first reverifies all three native artifact sets. On this user-owned private
+repository, GitHub-hosted attestation is unavailable: the job reports that no
+attestation was created instead of submitting a request that cannot succeed.
+The attestation action runs only when the repository is public. Private Enterprise
+enablement would require a separately reviewed policy change; it is not inferred
+from a token or silently enabled.
+
+This availability branch is not a signature or an alternative attestation.
+It grants no release or updater promotion, preserves all required PR checks,
+and does not suppress failures of artifact verification or public attestation.
+The repository remains private. See [GitHub's feature availability](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
 
 ## Merge And Branch Rules
 
