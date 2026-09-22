@@ -295,9 +295,18 @@ jobs:
           done
 
       - name: Attest unsigned archive build provenance
+        if: github.event.repository.private == false
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
             dist/attestation-input/**/haven42-*-unsigned-development.zip
             dist/attestation-input/**/haven42-*-unsigned-development.tar.gz
           show-summary: true
+
+      - name: Report unavailable private-repository attestation
+        if: github.event.repository.private == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '::notice::GitHub attestation is unavailable for this user-owned private repository. Native artifact verification passed; no attestation was created.'
+          printf '%s\n' '### Development artifact verification' 'All three native artifact sets passed local verification.' 'Attestation: unavailable for this user-owned private repository; not created.' 'This is not signed provenance and does not satisfy release or updater attestation requirements.' >> "$GITHUB_STEP_SUMMARY"
