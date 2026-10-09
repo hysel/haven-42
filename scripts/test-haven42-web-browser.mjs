@@ -1204,10 +1204,10 @@ try {
     || wizardControlSizing.timeout < 44
     || wizardControlSizing.cleanup < 44
     || wizardControlSizing.authentication < 44
-    || wizardControlSizing.endpointFont !== "13px"
-    || wizardControlSizing.timeoutFont !== "14px"
-    || wizardControlSizing.cleanupFont !== "14px"
-    || wizardControlSizing.authenticationFont !== "14px"
+    || wizardControlSizing.endpointFont !== "16px"
+    || wizardControlSizing.timeoutFont !== "16px"
+    || wizardControlSizing.cleanupFont !== "16px"
+    || wizardControlSizing.authenticationFont !== "16px"
     || wizardControlSizing.authenticationValue !== "none"
     || wizardControlSizing.authenticationText !== "Automatic (Recommended)"
     || !wizardControlSizing.keyDisabled
@@ -1221,8 +1221,8 @@ try {
   if (
     dropdownTypography.controls.length === 0
     || dropdownTypography.choices.length === 0
-    || dropdownTypography.controls.some((size) => size !== "14px")
-    || dropdownTypography.choices.some((size) => size !== "14px")
+    || dropdownTypography.controls.some((size) => size !== "16px")
+    || dropdownTypography.choices.some((size) => size !== "16px")
   ) throw new Error(`dropdown-typography:${JSON.stringify(dropdownTypography)}`);
   checks += 2;
 
@@ -1526,11 +1526,11 @@ try {
     compactControls.endpoint < 44
     || Math.abs(compactControls.cleanup - compactControls.endpoint) > 1
     || Math.abs(compactControls.authentication - compactControls.endpoint) > 1
-    || compactControls.endpointFont !== "13px"
-    || compactControls.cleanupFont !== "14px"
-    || compactControls.timeoutFont !== "14px"
-    || compactControls.advancedCleanupFont !== "14px"
-    || compactControls.authenticationFont !== "14px"
+    || compactControls.endpointFont !== "16px"
+    || compactControls.cleanupFont !== "16px"
+    || compactControls.timeoutFont !== "16px"
+    || compactControls.advancedCleanupFont !== "16px"
+    || compactControls.authenticationFont !== "16px"
     || compactControls.authenticationText !== "Automatic (Recommended)"
     || !compactControls.keyDisabled
     || !compactControls.keyToggleDisabled
@@ -1982,7 +1982,7 @@ try {
     || remainingDesignFixes.researchSummaryHeight < 44
     || remainingDesignFixes.researchSummaryHeight > 46
     || remainingDesignFixes.technicalSummaryHeight < 44
-    || remainingDesignFixes.technicalSummaryHeight > 46
+    || remainingDesignFixes.technicalSummaryHeight > 60
   ) throw new Error(`remaining-design-fixes:${JSON.stringify(remainingDesignFixes)}`);
   checks += 7;
 
@@ -2008,22 +2008,62 @@ try {
   })()`);
   if (JSON.stringify(dashboardTypography) !== JSON.stringify({
     sectionTitle: "18px",
-    currentModel: "12px",
-    taskLabel: "11px",
-    modelLabel: "11px",
-    modelState: "12px",
-    modelAction: "13px",
-    telemetryLabel: "11px",
-    telemetryValue: "12px",
-    researchDisclosure: "12px",
-    composerHelp: "12px",
-    footer: "12px",
-    status: "12px",
-    statusTitle: "14px",
-    statusDetail: "12px",
-    statusMetric: "12px",
+    currentModel: "16px",
+    taskLabel: "16px",
+    modelLabel: "16px",
+    modelState: "16px",
+    modelAction: "16px",
+    telemetryLabel: "16px",
+    telemetryValue: "16px",
+    researchDisclosure: "16px",
+    composerHelp: "16px",
+    footer: "16px",
+    status: "16px",
+    statusTitle: "16px",
+    statusDetail: "16px",
+    statusMetric: "16px",
   })) throw new Error(`dashboard-typography:${JSON.stringify(dashboardTypography)}`);
   checks += 16;
+
+  // Retest #177/#183/#193/#195 at zoom-equivalent CSS viewports. The
+  // complete attachment row must remain in normal flow and operable.
+  // The previous checks leave conversation settings open over the chat.
+  await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))");
+  await waitFor(() => cdp.evaluate("!document.querySelector('#conversation-settings').open"));
+  try {
+    for (const [width, height] of [[2091, 953], [1882, 858], [1506, 686], [941, 429], [627, 286], [320, 800]]) {
+      await cdp.call('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false});
+      await cdp.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+      const layout = await cdp.evaluate(`(() => {
+        const toolbar = document.querySelector('.context-toolbar');
+        const box = toolbar.closest('.context-panel').getBoundingClientRect();
+        const children = [...toolbar.children].filter(el => !el.classList.contains('hidden') && !el.classList.contains('sr-only'));
+        return {
+          rowFits: children.every(el => { const r = el.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom + 1; }),
+          promptSeparate: byId('prompt').getBoundingClientRect().top >= box.bottom - 1,
+          noHorizontalOverflow: document.documentElement.scrollWidth <= innerWidth + 1,
+          readable: children.every(el => parseFloat(getComputedStyle(el).fontSize) >= 16),
+        };
+      })()`);
+      if (Object.values(layout).some(value => !value)) throw new Error('feedback-zoom-layout:' + JSON.stringify({width, height, ...layout}));
+      await cdp.evaluate("document.querySelector('.context-settings').open = false; document.querySelector('.context-settings > summary').scrollIntoView({block: 'center'})");
+      await trustedClick(cdp, '.context-settings > summary');
+      await waitFor(() => cdp.evaluate("document.querySelector('.context-settings').open"), 2000);
+      if (!await cdp.evaluate("document.querySelector('.context-settings').open")) {
+        const hit = await cdp.evaluate(`(() => { const el = document.querySelector('.context-settings > summary'); const r = el.getBoundingClientRect(); return {rect: r.toJSON(), hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.outerHTML, viewport: [innerWidth, innerHeight]}; })()`);
+        throw new Error('feedback-attachment-settings-unreachable:' + width + ':' + JSON.stringify(hit));
+      }
+      await cdp.evaluate("document.querySelector('.context-settings > summary').scrollIntoView({block: 'center'})");
+      await trustedClick(cdp, '.context-settings > summary');
+      await waitFor(() => cdp.evaluate("!document.querySelector('.context-settings').open"), 2000);
+      checks += 5;
+    }
+  } finally {
+    await cdp.call('Emulation.clearDeviceMetricsOverride');
+    await cdp.evaluate("window.scrollTo(0, 0)");
+    await cdp.evaluate("document.querySelector('#conversation-settings-trigger').click()");
+    await waitFor(() => cdp.evaluate("document.querySelector('#conversation-settings').open"));
+  }
 
   const modelsView = await cdp.evaluate(`(() => {
     document.querySelector('#open-models-from-chat').click();
@@ -2820,8 +2860,8 @@ try {
   if (
     chatTextSize.defaultState !== "default"
     || chatTextSize.defaultDataset !== "default"
-    || chatTextSize.defaultMessageSize !== "14px"
-    || chatTextSize.defaultPromptSize !== "16px"
+    || chatTextSize.defaultMessageSize !== "18px"
+    || chatTextSize.defaultPromptSize !== "18px"
     || chatTextSize.defaultScale !== "100%"
     || JSON.stringify(chatTextSize.labels) !== JSON.stringify(["Make chat text smaller", "Make chat text larger"])
     || JSON.stringify(chatTextSize.defaultBounds) !== JSON.stringify([false, false])
@@ -2830,8 +2870,8 @@ try {
     || chatTextSize.smallScale !== "90%"
     || chatTextSize.largeState !== "large"
     || chatTextSize.largeDataset !== "large"
-    || chatTextSize.largeMessageSize !== "16px"
-    || chatTextSize.largePromptSize !== "18px"
+    || chatTextSize.largeMessageSize !== "20px"
+    || chatTextSize.largePromptSize !== "20px"
     || chatTextSize.largeScale !== "115%"
     || chatTextSize.maximumState !== "extra-large"
     || !chatTextSize.maximumBound
@@ -3468,7 +3508,7 @@ try {
     || !advancedScreenshotLimit.initial.status.includes("Up to 2 screenshots")
     || JSON.stringify(advancedScreenshotLimit.initial.style) !== JSON.stringify({
       height: "44px",
-      fontSize: "14px",
+      fontSize: "16px",
       paddingLeft: "10px",
       paddingRight: "34px",
     })

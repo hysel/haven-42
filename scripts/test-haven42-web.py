@@ -3576,12 +3576,12 @@ def main() -> int:
         assert 'byId("system-idle-unload").value = String(idleUnloadSeconds)' in javascript
         assert 'state.desiredModel = null' in javascript and 'Showing installed models ranked for' in javascript
         assert html.count('class="field-row compact-control-row"') == 3
-        assert "--select-font-size: 0.875rem;" in styles
+        assert "--select-font-size: 1rem;" in styles
         assert "--type-display: clamp(2rem, 3vw, 2.75rem);" in styles
         assert "--type-section: 1.125rem;" in styles
-        assert "--type-body: 0.9375rem;" in styles
-        assert "--type-meta: 0.75rem;" in styles
-        assert "--type-label: 0.6875rem;" in styles
+        assert "--type-body: 1rem;" in styles
+        assert "--type-meta: 1rem;" in styles
+        assert "--type-label: 1rem;" in styles
         assert "font-size: var(--select-font-size);" in styles
         assert "font: 500 var(--select-font-size)/1.45" in styles
         assert ".compact-control-row select { font-size: var(--select-font-size); }" in styles
