@@ -96,7 +96,7 @@ jobs:
           "- Publication: not authorized" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Upload the exact unsigned approval packet
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: haven42-windows-unsigned-signing-request
           path: |
@@ -231,7 +231,7 @@ jobs:
           "- Release publication: not authorized" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Upload signed candidate for native validation only
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: haven42-windows-signed-native-validation-candidate
           path: dist/windows-signed-candidate/
