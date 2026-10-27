@@ -2,20 +2,28 @@
 import argparse
 import json
 import re
+import sys
 import urllib.request
 from http_transport import open_http
 
 
 parser = argparse.ArgumentParser(description="Ask an optional LLM for an untrusted capability suggestion without invoking it.")
 parser.add_argument("--registry", required=True, help=argparse.SUPPRESS)
-parser.add_argument("--text", required=True)
+text_input = parser.add_mutually_exclusive_group(required=True)
+text_input.add_argument("--text")
+text_input.add_argument("--text-stdin", action="store_true")
 parser.add_argument("--model", required=True)
+parser.add_argument("--provider", choices=("chat", "systemone"), default="chat",
+                    help="Optional advisory provider; chat remains the default.")
+parser.add_argument("--manifest-sha256", help="Required installed-model pin for System One.")
 parser.add_argument("--ollama-base-url", default="http://127.0.0.1:11434")
 parser.add_argument("--response-fixture-path")
 parser.add_argument("--execute", action="store_true")
 parser.add_argument("--timeout-seconds", type=int, default=60)
 parser.add_argument("--json", action="store_true")
 args = parser.parse_args()
+if args.text_stdin:
+    args.text = sys.stdin.read(65537)
 with open(args.registry, encoding="utf-8") as stream:
     capabilities = json.load(stream)["capabilities"]
 by_id = {item["id"]: item for item in capabilities}
@@ -23,7 +31,25 @@ by_id = {item["id"]: item for item in capabilities}
 suggestion = None
 provider_source = "not-executed"
 parse_error = False
-if args.execute:
+if args.execute and args.provider == "systemone":
+    from systemone_advisory import suggest
+
+    # Fixtures are intentionally not supported on this path: test the actual
+    # bounded transport with a loopback fixture server instead.
+    if args.response_fixture_path:
+        decision = {"capabilityId": None, "status": "unknown", "reason": "fixture-not-supported"}
+    else:
+        decision = suggest(base_url=args.ollama_base_url, model=args.model,
+                           manifest_sha256=args.manifest_sha256, text=args.text,
+                           capabilities=capabilities, execute=True,
+                           timeout_seconds=args.timeout_seconds)
+    clarification = decision["reason"] == "clarification-required"
+    parse_error = decision["status"] != "suggested" and not clarification
+    provider_source = "ollama-systemone"
+    suggestion = {"capabilityId": decision["capabilityId"],
+                  "needsClarification": clarification,
+                  "clarificationQuestion": "Which task would you like help with?" if clarification else None}
+elif args.execute:
     allowed = [{"id": item["id"], "name": item["name"], "description": item["description"]} for item in capabilities]
     system = "Suggest exactly one capability ID from the supplied registry, or request clarification. Return JSON only. Never claim an action was invoked. Registry: " + json.dumps(allowed, separators=(",", ":"))
     if args.response_fixture_path:
@@ -54,7 +80,9 @@ needs_clarification = bool(suggestion.get("needsClarification")) if isinstance(s
 if not args.execute:
     status, reason = "planned", "Execution is required before asking the optional LLM for a suggestion."
 elif parse_error:
-    status, reason = "rejected", "The LLM response was not valid routing JSON."
+    status = "rejected"
+    reason = ("System One could not validate a suggestion; no capability was selected."
+              if args.provider == "systemone" else "The LLM response was not valid routing JSON.")
 elif suggested_id and selected is None:
     status, reason = "rejected", "The LLM suggested an ID outside the committed capability registry."
 elif needs_clarification or selected is None:

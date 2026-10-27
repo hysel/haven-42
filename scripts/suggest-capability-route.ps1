@@ -2,6 +2,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Text,
     [Parameter(Mandatory = $true)][string]$Model,
+    [ValidateSet("chat", "systemone")][string]$Provider = "chat",
+    [string]$ManifestSha256,
     [string]$OllamaBaseUrl = "http://127.0.0.1:11434",
     [string]$ResponseFixturePath,
     [switch]$Execute,
@@ -10,6 +12,20 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
+if ($Provider -eq "systemone") {
+    Import-Module (Join-Path $PSScriptRoot "CommandResolution.psm1") -Force
+    $python = Resolve-Python3Command
+    $arguments = @((Join-Path $PSScriptRoot "suggest-capability-route.py"),
+        "--registry", (Join-Path $repoRoot "config/capabilities.json"), "--text-stdin",
+        "--model", $Model, "--provider", "systemone", "--ollama-base-url", $OllamaBaseUrl,
+        "--timeout-seconds", "$TimeoutSeconds")
+    if ($ManifestSha256) { $arguments += @("--manifest-sha256", $ManifestSha256) }
+    if ($ResponseFixturePath) { $arguments += @("--response-fixture-path", $ResponseFixturePath) }
+    if ($Execute) { $arguments += "--execute" }
+    if ($AsJson) { $arguments += "--json" }
+    $Text | & $python.Source @arguments
+    exit $LASTEXITCODE
+}
 $capabilities = @((Get-Content -LiteralPath (Join-Path $repoRoot "config/capabilities.json") -Raw | ConvertFrom-Json).capabilities)
 $suggestion = $null
 $providerSource = "not-executed"

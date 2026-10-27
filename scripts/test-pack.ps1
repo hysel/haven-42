@@ -4355,6 +4355,13 @@ Invoke-PackTest "provider discovery and engineering routing preserve policy boun
 }
 
 Invoke-PackTest "optional LLM routing is advisory and registry gated" {
+    Import-Module (Join-Path $PSScriptRoot "CommandResolution.psm1") -Force
+    $python = Resolve-Python3Command
+    $systemOneOutput = @(& $python.Source (Join-Path $PSScriptRoot "test-systemone-advisory.py") 2>&1)
+    Assert-Equal -Actual $LASTEXITCODE -Expected 0 -Message "System One boundary tests must pass: $($systemOneOutput -join ' ')"
+    $systemOnePlan = (Invoke-CommandCapture -FilePath (Join-Path $PSScriptRoot "suggest-capability-route.ps1") -Arguments @("-Text", "private routing text", "-Model", "fixture:9b", "-Provider", "systemone", "-AsJson")).Output | ConvertFrom-Json
+    Assert-Equal -Actual $systemOnePlan.Status -Expected "planned" -Message "System One must remain opt-in."
+    Assert-Equal -Actual $systemOnePlan.InvocationAllowed -Expected $false -Message "System One must not authorize execution."
     $scriptPath = Join-Path $repoRoot "scripts/suggest-capability-route.ps1"
     $fixturePath = Join-Path $repoRoot "examples/fixtures/ollama-capability-route-response.json"
     $invalidFixturePath = Join-Path $repoRoot "examples/fixtures/ollama-invalid-capability-route-response.json"

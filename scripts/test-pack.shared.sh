@@ -1818,6 +1818,7 @@ PY
 }
 
 test_optional_llm_routing_boundary() {
+  python3 "$REPO_ROOT/scripts/test-systemone-advisory.py" || return 1
   router="$REPO_ROOT/scripts/suggest-capability-route.shared.sh"
   fixture="$REPO_ROOT/examples/fixtures/ollama-capability-route-response.json"
   invalid_fixture="$REPO_ROOT/examples/fixtures/ollama-invalid-capability-route-response.json"
