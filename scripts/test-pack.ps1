@@ -518,11 +518,11 @@ Invoke-PackTest "GitHub Actions dependencies are current and monitored" {
     $dependabot = Get-Content -LiteralPath $dependabotPath -Raw
 
     $checkoutSha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
-    $setupPythonSha = "5fda3b95a4ea91299a34e894583c3862153e4b97"
+    $setupPythonSha = "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
     Assert-True -Condition ($actionSources -notmatch "actions/checkout@(v\d+|main|master)\b") -Message "Checkout references must not use mutable tags or branches."
     Assert-Equal -Actual ([regex]::Matches($actionSources, "actions/checkout@$checkoutSha\b").Count) -Expected 9 -Message "All live and generated workflows should pin the reviewed checkout v7.0.1 commit."
     Assert-Equal -Actual ([regex]::Matches($actionSources, "persist-credentials:\s*false").Count) -Expected 9 -Message "Every checkout should disable persisted credentials."
-    Assert-Equal -Actual ([regex]::Matches($actionSources, "actions/setup-python@$setupPythonSha\b").Count) -Expected 1 -Message "The package matrix should pin setup-python v7.0.0 exactly once."
+    Assert-Equal -Actual ([regex]::Matches($actionSources, "actions/setup-python@$setupPythonSha\b").Count) -Expected 1 -Message "The package matrix should pin setup-python v7.1.0 exactly once."
     Assert-True -Condition ($actionSources -match 'python-version:\s*"3\.14\.6"') -Message "Portable packages should use one exact Python patch version on every native runner."
     foreach ($runner in @("windows-2025", "ubuntu-24.04", "macos-15")) {
         Assert-True -Condition ($actionSources -match [regex]::Escape("- os: $runner")) -Message "Portable runner labels should be versioned: $runner"
