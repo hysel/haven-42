@@ -518,11 +518,11 @@ Invoke-PackTest "GitHub Actions dependencies are current and monitored" {
     $dependabot = Get-Content -LiteralPath $dependabotPath -Raw
 
     $checkoutSha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
-    $setupPythonSha = "5fda3b95a4ea91299a34e894583c3862153e4b97"
+    $setupPythonSha = "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
     Assert-True -Condition ($actionSources -notmatch "actions/checkout@(v\d+|main|master)\b") -Message "Checkout references must not use mutable tags or branches."
     Assert-Equal -Actual ([regex]::Matches($actionSources, "actions/checkout@$checkoutSha\b").Count) -Expected 9 -Message "All live and generated workflows should pin the reviewed checkout v7.0.1 commit."
     Assert-Equal -Actual ([regex]::Matches($actionSources, "persist-credentials:\s*false").Count) -Expected 9 -Message "Every checkout should disable persisted credentials."
-    Assert-Equal -Actual ([regex]::Matches($actionSources, "actions/setup-python@$setupPythonSha\b").Count) -Expected 1 -Message "The package matrix should pin setup-python v7.0.0 exactly once."
+    Assert-Equal -Actual ([regex]::Matches($actionSources, "actions/setup-python@$setupPythonSha\b").Count) -Expected 1 -Message "The package matrix should pin setup-python v7.1.0 exactly once."
     Assert-True -Condition ($actionSources -match 'python-version:\s*"3\.14\.6"') -Message "Portable packages should use one exact Python patch version on every native runner."
     foreach ($runner in @("windows-2025", "ubuntu-24.04", "macos-15")) {
         Assert-True -Condition ($actionSources -match [regex]::Escape("- os: $runner")) -Message "Portable runner labels should be versioned: $runner"
@@ -537,7 +537,7 @@ Invoke-PackTest "GitHub Actions dependencies are current and monitored" {
     Assert-True -Condition ($null -ne $python) -Message "Python 3 should be available for repository policy verification."
     $policyOutput = @(& $python.Source (Join-Path $repoRoot "scripts/verify-github-repository-policy.py") --self-test 2>&1)
     Assert-Equal -Actual $LASTEXITCODE -Expected 0 -Message "Committed workflow and GitHub repository policy should remain aligned: $($policyOutput -join [Environment]::NewLine)"
-    Assert-True -Condition (($policyOutput -join "`n") -match "with 32 hostile checks") -Message "Workflow policy must reject excessive permissions, unbounded execution, persisted credentials, unsafe artifacts, report drift, and release publication."
+    Assert-True -Condition (($policyOutput -join "`n") -match "with 34 hostile checks") -Message "Workflow policy must reject excessive permissions, unbounded execution, persisted credentials, unsafe artifacts, report drift, and release publication."
     $reportOutput = @(& $python.Source (Join-Path $repoRoot "scripts/test-github-alpha-usage-report.py") 2>&1)
     Assert-Equal -Actual $LASTEXITCODE -Expected 0 -Message "Aggregate Alpha usage reporting should pass offline hostile tests: $($reportOutput -join [Environment]::NewLine)"
     Assert-True -Condition (($reportOutput -join "`n") -match "26 checks") -Message "Alpha reporting must reject hostile identities, counts, traffic, API responses, redirects, timestamps, and escaped output paths without collecting individuals."
@@ -657,6 +657,9 @@ Invoke-PackTest "commands and workflows resolve for the active operating system"
 
 
 Invoke-PackTest "release packaging scripts define archives, checksums, and sanitized dry runs" {
+    $consumerPython = Get-Command python -ErrorAction Stop
+    $consumerOutput = @(& $consumerPython.Source (Join-Path $PSScriptRoot "test-user-package-extraction.py") 2>&1)
+    Assert-Equal -Actual $LASTEXITCODE -Expected 0 -Message "Consumer archive extraction must reject unsafe inputs: $($consumerOutput -join ' ')"
     $psScriptPath = Join-Path $repoRoot "scripts/build-release-package.ps1"
     $linuxScriptPath = Join-Path $repoRoot "scripts/build-release-package.linux.sh"
     $macScriptPath = Join-Path $repoRoot "scripts/build-release-package.macos.sh"
@@ -5512,7 +5515,7 @@ Invoke-PackTest "local web text tools are loopback-only and unload models" {
     Assert-True -Condition ($policy.softwareWorkflows.executionMode -eq "plan-only" -and -not $policy.softwareWorkflows.rendererArgumentsAllowed -and -not $policy.softwareWorkflows.processStartAllowed) -Message "Software workflows must remain plan-only and unable to start processes."
     Assert-True -Condition ($policy.images.admittedProfile -eq "linux-comfyui-sdxl-promoted" -and $policy.images.endpointTrustScope -eq "loopback" -and -not $policy.images.customNodesAllowed -and -not $policy.images.localFileWritesAllowed) -Message "The promoted image flow must remain the exact loopback, built-in, browser-memory profile."
     Assert-True -Condition (-not $policy.browser.remoteAssetsAllowed -and -not $policy.browser.telemetryAllowed -and $policy.browser.csrfTokenRequiredForEffects -and $policy.browser.automaticLaunchUrlScope -eq "ipv4-loopback-http-origin-only" -and -not $policy.browser.environmentOverrideAllowed -and -not $policy.browser.shellLaunchAllowed) -Message "Browser security and automatic launch should remain local and default-deny."
-    Assert-Equal -Actual (($policy.browser.fixedExternalNavigationUrls) -join ",") -Expected "https://github.com/hysel/haven-42/wiki/Model-And-Hardware-Test-Status,https://github.com/hysel/haven-42/issues/new?template=alpha-bug-report.yml,https://github.com/ollama/ollama/releases,https://ollama.com/download/windows,https://ollama.com/download/linux,https://ollama.com/download/mac" -Message "External navigation must remain fixed to the problem form, model and hardware evidence, and official Ollama release and download instructions."
+    Assert-Equal -Actual (($policy.browser.fixedExternalNavigationUrls) -join ",") -Expected "https://github.com/hysel/haven-42/issues/new?template=alpha-bug-report.yml,https://github.com/ollama/ollama/releases,https://ollama.com/download/windows,https://ollama.com/download/linux,https://ollama.com/download/mac" -Message "External navigation must remain fixed to the problem form and official Ollama release and download instructions."
     Assert-True -Condition ($policy.browser.fixedExternalNavigationRequiresExplicitClick -and -not $policy.browser.rendererSuppliedExternalNavigationAllowed) -Message "External navigation must require an explicit click and reject renderer-supplied URLs."
     Assert-True -Condition ($portablePolicy.security.browserUrlIsEngineConstructedLoopbackOnly -and -not $portablePolicy.security.browserEnvironmentOverrideAllowed -and -not $portablePolicy.security.browserLaunchShellAllowed -and $portablePolicy.security.browserLaunchSuccessRequiresZeroExitOrRunningProcess -and $portablePolicy.security.browserLaunchFailureMode -eq "print-loopback-url-and-continue") -Message "Portable browser launch must use only the engine loopback URL, confirm launcher success, and fail safely."
     Assert-True -Condition ($portablePolicy.security.exactRuntimeComponentFileCoverageRequired -and $portablePolicy.security.unknownRuntimeComponentFilesRejected -and -not $portablePolicy.security.windowsApplicationLocalApiSetOrUcrtAllowed -and $portablePolicy.security.windowsVisualCppRuntimeExactHashesRequired -and -not $portablePolicy.security.pyinstallerHostPathInheritanceAllowed -and -not $portablePolicy.security.pyinstallerUserCacheAllowed -and $portablePolicy.security.buildOutputsRestrictedToRepositoryDist -and -not $portablePolicy.security.packageLinksMayEscapeBundle -and $portablePolicy.security.runtimeRedistributionClearanceRequiredForProduction -and $portablePolicy.security.distributionEvidenceEmbeddedInExtractedPackage -and $portablePolicy.security.distributionEvidenceRequiresExactHashes -and $portablePolicy.security.distributionEvidenceExcludedFromSigningScope) -Message "Portable evidence must cover every runtime file, keep build cache and outputs inside the ignored repository build tree, reject escaping package links, embed exact non-signable distribution evidence, reject host-derived Windows runtime inputs, and keep redistribution clearance as a production gate."
@@ -5565,13 +5568,12 @@ Invoke-PackTest "local web text tools are loopback-only and unload models" {
     $externalLinks = [regex]::Matches($assets, '(?i)href\s*=\s*["'']https?://[^"'']+["'']')
     Assert-True -Condition ($assets -notmatch '(?i)src\s*=\s*["'']https?://|fetch\(\s*["'']https?://' -and $assets -notmatch 'innerHTML') -Message "Web assets must not load remote content or inject HTML."
     $allowedExternalLinks = @(
-        'href="https://github.com/hysel/haven-42/wiki/Model-And-Hardware-Test-Status"',
         'href="https://github.com/hysel/haven-42/issues/new?template=alpha-bug-report.yml"',
         'href="https://github.com/ollama/ollama/releases"',
         'href = "https://ollama.com/download/mac"'
     )
     $observedExternalLinks = @($externalLinks | ForEach-Object Value | Sort-Object)
-    Assert-True -Condition ($externalLinks.Count -eq 4 -and (($observedExternalLinks -join "`n") -eq (($allowedExternalLinks | Sort-Object) -join "`n"))) -Message "Static remote navigation must be limited to the fixed issue form, evidence wiki, and official Ollama release and macOS download pages."
+    Assert-True -Condition ($externalLinks.Count -eq 3 -and (($observedExternalLinks -join "`n") -eq (($allowedExternalLinks | Sort-Object) -join "`n"))) -Message "Static remote navigation must be limited to the fixed issue form and official Ollama release and macOS download pages."
     Assert-True -Condition ($assets -match '"https://ollama\.com/download/linux"' -and $assets -match '"https://ollama\.com/download/windows"' -and $assets -match '"https://ollama\.com/download/mac"') -Message "Manual runtime guidance must choose only the official Ollama download for the detected platform."
     Assert-True -Condition ($html.IndexOf('id="text-panel"') -lt $html.IndexOf('id="connection-panel"') -and $html -match 'interaction-grid' -and $html -match 'configuration-column') -Message "Chat should be the primary interaction before the compact configuration column."
     Assert-True -Condition ($styles -match '(?s)\.rail\s*\{.*?position:\s*sticky' -and $styles -match '(?s)\.configuration-column\s*\{.*?position:\s*sticky' -and $styles -notmatch '4\.5rem') -Message "Navigation and configuration should stay visible without the oversized hero."
@@ -5603,7 +5605,7 @@ Invoke-PackTest "local web text tools are loopback-only and unload models" {
     Assert-True -Condition ($folderSelectionOutput.Output -match "16 security checks") -Message "Folder inspection must remain explicit, bounded, content-free, link-safe, type-safe, and unadmitted."
     $webQueryAdapterOutput = Invoke-NativeCapture -FilePath $python.Source -Arguments @((Join-Path $repoRoot "scripts/test-web-research-query-adapter.py"))
     Assert-Equal -Actual $webQueryAdapterOutput.ExitCode -Expected 0 -Message "Web-research query-adapter security tests should pass. Output: $($webQueryAdapterOutput.Output)"
-    Assert-True -Condition ($webQueryAdapterOutput.Output -match "16 security checks") -Message "The query adapter must remain fixed-provider, bounded, stable across provider ranking changes, and unable to accept model links."
+    Assert-True -Condition ($webQueryAdapterOutput.Output -match "17 security checks") -Message "The query adapter must remain fixed-provider, bounded, stable across provider ranking changes, and unable to accept model links."
     $webNativeTransportOutput = Invoke-NativeCapture -FilePath $python.Source -Arguments @((Join-Path $repoRoot "scripts/test-web-research-native-transport.py"))
     Assert-Equal -Actual $webNativeTransportOutput.ExitCode -Expected 0 -Message "Native web-research transport security tests should pass. Output: $($webNativeTransportOutput.Output)"
     Assert-True -Condition ($webNativeTransportOutput.Output -match "23 offline security checks") -Message "The fixed-provider query transport must remain fixed-host, TLS-validated, DNS-revalidated, public-address-pinned, uncompressed, bounded, package-admitted, and unavailable to models or automatic follow-up."

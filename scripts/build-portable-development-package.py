@@ -36,6 +36,7 @@ RESOURCE_PATHS = (
     "web/static/styles.css",
     "config/text-capability-model-recommendations.json",
     "config/hardware-qualified-chat-models.json",
+    "config/model-size-catalog.json",
     "examples/apple-m4-16gib-model-qualification.md",
     "examples/amd-rx6800-linux-model-qualification.md",
     "examples/amd-rx6800-windows-model-qualification.md",
@@ -65,7 +66,6 @@ RESOURCE_PATHS = (
     "config/web-research-native-query-transport.json",
     "config/web-research-native-page-transport.json",
     "config/web-research-page-foundation.json",
-    "scripts/validate-web-research-query-adapter.py",
 )
 ALLOWED_PACKAGE_ENTRIES = {
     "haven42",
@@ -81,7 +81,7 @@ COMMON_BUILD_DISTRIBUTIONS = {
     "packaging": ("26.2", "Apache-2.0 OR BSD-2-Clause"),
     "pyinstaller": ("6.21.0", "GPL-2.0-or-later WITH Bootloader-exception"),
     "pyinstaller-hooks-contrib": ("2026.6", "GPL-2.0-or-later WITH Bootloader-exception"),
-    "setuptools": ("83.0.0", "MIT"),
+    "setuptools": ("84.1.0", "MIT"),
 }
 PLATFORM_BUILD_DISTRIBUTIONS = {
     "Windows": {

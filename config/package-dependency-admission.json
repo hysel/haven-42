@@ -11,7 +11,7 @@
     "pyinstaller": {"version": "6.21.0", "license": "GPL-2.0-or-later WITH Bootloader-exception", "platform": "all"},
     "pyinstaller-hooks-contrib": {"version": "2026.6", "license": "GPL-2.0-or-later WITH Bootloader-exception", "platform": "all"},
     "pywin32-ctypes": {"version": "0.2.3", "license": "BSD-3-Clause", "platform": "win32"},
-    "setuptools": {"version": "83.0.0", "license": "MIT", "platform": "all"}
+    "setuptools": {"version": "84.1.0", "license": "MIT", "platform": "all"}
   },
   "requirements": {
     "exactPinsRequired": true,

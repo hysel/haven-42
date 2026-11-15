@@ -135,15 +135,21 @@ def verify_workflow_safety(workflows: dict[str, str]) -> None:
             text,
         )
     ]
-    if len(upload_blocks) != 7:
+    if len(upload_blocks) != 9:
         raise PolicyError("unexpected-artifact-upload-count")
     macos_uploads = [block for block in upload_blocks if "name: haven42-macos-arm64-alpha2-unsigned-app" in block]
     package_uploads = [block for block in upload_blocks if "unsigned-development" in block and block not in macos_uploads]
     report_uploads = [block for block in upload_blocks if "alpha-usage-report" in block]
-    candidate_uploads = [block for block in upload_blocks if "alpha2-" in block and block not in macos_uploads]
+    candidate_uploads = [block for block in upload_blocks if "alpha2-" in block and block not in macos_uploads and "name: Haven42-Windows-test-app" not in block and "name: Haven42-Linux-test-app" not in block]
     signing_uploads = [block for block in upload_blocks if "signing-request" in block or "signed-native-validation-candidate" in block]
+    user_uploads = [block for block in upload_blocks if "name: Haven42-Windows-test-app" in block or "name: Haven42-Linux-test-app" in block]
     if (
         len(package_uploads) != 1
+        or len(user_uploads) != 2
+        or any(not re.search(r"(?m)^\s+path:\s*dist/(windows|linux)-user-download/\s*$", block) for block in user_uploads)
+        or any(sum(f"name: Haven42-{label}-test-app" in block and f"path: dist/{label.lower()}-user-download/" in block for block in user_uploads) != 1 for label in ("Windows", "Linux"))
+        or any(not re.search(r"(?m)^\s+retention-days:\s*30\s*$", block) for block in user_uploads)
+        or any(not re.search(r"(?m)^\s+if-no-files-found:\s*error\s*$", block) for block in user_uploads)
         or len(report_uploads) != 1
         or len(candidate_uploads) != 2
         or len(signing_uploads) != 2
@@ -394,12 +400,12 @@ def verify_static(policy: dict) -> None:
         if not re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", reference):
             raise PolicyError(f"action-not-sha-pinned:{reference}")
     upload_artifact = (
-        "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
+        "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
     )
-    if workflow_text.count(upload_artifact) != 7:
+    if workflow_text.count(upload_artifact) != 9:
         raise PolicyError("reviewed-node24-upload-artifact-not-pinned")
     setup_python = (
-        "actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97"
+        "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
     )
     if workflow_text.count(setup_python) != 6:
         raise PolicyError("reviewed-node24-setup-python-not-pinned")
@@ -447,7 +453,7 @@ def verify_static(policy: dict) -> None:
     ):
         raise PolicyError("portable-python-provenance-not-bound")
     download_artifact = (
-        "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c"
+        "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
     )
     if workflow_text.count(download_artifact) != 3:
         raise PolicyError("reviewed-node24-download-artifact-not-pinned")
@@ -506,6 +512,8 @@ def run_self_tests() -> int:
         ("name: Python security\n", "name: Python security\npermissions: read-all\n", "python-security-read-only-permission-required"),
         ("GH_TOKEN: ${{ github.token }}", "GH_TOKEN: ${{ secrets.WIKI_TOKEN }}", "wiki-ephemeral-read-authentication-missing"),
         ("-c credential.helper= -c 'credential.helper=!gh auth git-credential'", "", "wiki-ephemeral-read-authentication-missing"),
+        ("path: dist/windows-user-download/", "path: ./", "unsafe-artifact-upload-policy"),
+        ("path: dist/linux-user-download/", "path: ./", "unsafe-artifact-upload-policy"),
         ("cancel-in-progress: true", "cancel-in-progress: false", "workflow-concurrency-unbounded"),
         ("timeout-minutes: 10", "timeout-minutes: 0", "workflow-timeout-invalid"),
         ("persist-credentials: false", "persist-credentials: true", "checkout-credentials-persisted"),

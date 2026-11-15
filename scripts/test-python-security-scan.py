@@ -18,14 +18,49 @@ SCAN = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SCAN)
 
 
+class UniqueKeyLoader(yaml.SafeLoader):
+    """Match GitHub's rejection of duplicate mapping keys, not last-key-wins."""
+
+    def construct_mapping(self, node, deep=False):
+        self.flatten_mapping(node)
+        keys = set()
+        for key_node, _value in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in keys:
+                raise yaml.constructor.ConstructorError(
+                    "mapping", node.start_mark, f"duplicate key: {key!r}", key_node.start_mark)
+            keys.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def load_unique_yaml(text):
+    loader = UniqueKeyLoader(text)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 class ScannerTests(unittest.TestCase):
+    def test_duplicate_yaml_keys_fail_closed(self):
+        for document in (
+            "jobs:\n  build:\n    runs-on: windows-2025\n    runs-on: ubuntu-24.04\n",
+            "matrix:\n  include:\n    - archive: first.zip\n      archive: second.zip\n",
+        ):
+            with self.assertRaises(yaml.constructor.ConstructorError):
+                load_unique_yaml(document)
+        load_unique_yaml("jobs:\n  build:\n    steps:\n      - run: |\n          echo 'key: value'\n          echo 'key: other'\n")
+
     def test_workflow_yaml_and_executable_scan_steps(self):
         # Parse YAML, not just text markers: a colon in an unquoted shell command
         # can prevent GitHub from starting the entire workflow.
         root = Path(__file__).resolve().parents[1]
         for path in (root / ".github/workflows").glob("*.yml"):
-            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            document = load_unique_yaml(path.read_text(encoding="utf-8"))
             self.assertIsInstance(document["jobs"], dict)
+            if path.name == "alpha2-candidate.yml":
+                runs = [step.get("run", "") for step in document["jobs"]["build-candidate"]["steps"]]
+                self.assertEqual(sum("scripts/test-user-package.py" in run for run in runs), 1)
         workflow = yaml.safe_load((root / ".github/workflows/codeql.yml").read_text(encoding="utf-8"))
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         self.assertEqual(set(workflow["jobs"]), {"security-python"})

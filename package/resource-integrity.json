@@ -3,8 +3,8 @@
   "resources": [
     {
       "path": "web/static/index.html",
-      "sha256": "63011beeee66223387e72e0a17d721cd4be70ae8344a20dee40e3f6634b8587d",
-      "sizeBytes": 79908
+      "sha256": "ad14e7a7b114f15978aaea4166721b612e50a68a4852d362c3524a497901fafa",
+      "sizeBytes": 78015
     },
     {
       "path": "web/static/accessibility.html",
@@ -13,13 +13,13 @@
     },
     {
       "path": "web/static/app.js",
-      "sha256": "8e0b1404ddba743d3dd92115acf6bc927ecf94785cd15f9bf254fce15feb3f36",
-      "sizeBytes": 331519
+      "sha256": "7692f22968ed80e6e33325a12654653ce4b16d97bd407ea77a5a3c3ac2e7567b",
+      "sizeBytes": 331759
     },
     {
       "path": "web/static/styles.css",
-      "sha256": "222795e294c18e9554fffd1b734fc88d2f14e3f5726f33345eee172d73dfae36",
-      "sizeBytes": 88414
+      "sha256": "89294799081c65d7f726349c72e1f70e9bd4bb9b96893ccd347aeec1ba9afc88",
+      "sizeBytes": 91590
     },
     {
       "path": "config/text-capability-model-recommendations.json",
@@ -30,6 +30,11 @@
       "path": "config/hardware-qualified-chat-models.json",
       "sha256": "fb7ef3ae327b93af911274f7bee4a30aff8cb64a2425c7b40b6fcc29e46321dc",
       "sizeBytes": 3049
+    },
+    {
+      "path": "config/model-size-catalog.json",
+      "sha256": "05512d95e221232c2ffcf9c21f25ab04ece2edce8eabf3c8bbeda87bbd29febd",
+      "sizeBytes": 1123
     },
     {
       "path": "examples/apple-m4-16gib-model-qualification.md",
@@ -175,11 +180,6 @@
       "path": "config/web-research-page-foundation.json",
       "sha256": "b96f2f6a428f89f65b456b3329668345f116ec7cb38052c6c39b67647ea51d12",
       "sizeBytes": 1008
-    },
-    {
-      "path": "scripts/validate-web-research-query-adapter.py",
-      "sha256": "4db60a0de51eff87e7106a2b130ee8c2c1aeecf6acb59bb3a6e0b883432dd741",
-      "sizeBytes": 10160
     }
   ],
   "schemaVersion": 1

@@ -61,7 +61,7 @@ EXPECTED_COMMON_BUILD_DEPENDENCIES = {
     "pyinstaller-hooks-contrib": (
         "2026.6", "GPL-2.0-or-later WITH Bootloader-exception",
     ),
-    "setuptools": ("83.0.0", "MIT"),
+    "setuptools": ("84.1.0", "MIT"),
 }
 EXPECTED_PLATFORM_BUILD_DEPENDENCIES = {
     "windows": {

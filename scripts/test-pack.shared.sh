@@ -168,6 +168,7 @@ test_validate_fails_for_wrong_version() {
 
 
 test_release_packaging_scripts() {
+  python3 "$REPO_ROOT/scripts/test-user-package-extraction.py" || return 1
   output="$($REPO_ROOT/scripts/build-release-package.shared.sh --version 0.3.0 --dry-run --allow-dirty 2>&1)" || return 1
   printf '%s\n' "$output" | grep -q "Release package plan" || return 1
   printf '%s\n' "$output" | grep -q "haven-42-0.3.0.tar.gz" || return 1
@@ -316,7 +317,7 @@ test_github_actions_dependencies() {
     "$REPO_ROOT/scripts/generate-sample-repositories.ps1" \
     "$REPO_ROOT/scripts/generate-sample-repositories.shared.sh")"
   checkout_sha='3d3c42e5aac5ba805825da76410c181273ba90b1'
-  setup_python_sha='5fda3b95a4ea91299a34e894583c3862153e4b97'
+  setup_python_sha='6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
   checkout_count="$(printf '%s' "$action_sources" | grep -Ec "actions/checkout@${checkout_sha}([^0-9a-f]|$)")"
   credential_count="$(printf '%s' "$action_sources" | grep -Ec 'persist-credentials:[[:space:]]*false')"
 
@@ -335,7 +336,7 @@ test_github_actions_dependencies() {
     grep -Eq 'package-ecosystem:[[:space:]]+pip' "$REPO_ROOT/.github/dependabot.yml" &&
     grep -Eq 'directory:[[:space:]]+/\.github' "$REPO_ROOT/.github/dependabot.yml" &&
     python3 "$REPO_ROOT/scripts/verify-github-repository-policy.py" --self-test |
-      grep -q 'with 32 hostile checks' &&
+      grep -q 'with 34 hostile checks' &&
     python3 "$REPO_ROOT/scripts/test-github-alpha-usage-report.py" |
       grep -q '26 checks'
 }
@@ -2649,7 +2650,6 @@ assert policy["implementationStatus"] == "text-tools-workflow-planning-and-promo
 assert policy["bind"]["remoteBindAllowed"] is False
 assert policy["browser"]["remoteAssetsAllowed"] is False
 assert policy["browser"]["fixedExternalNavigationUrls"] == [
-    "https://github.com/hysel/haven-42/wiki/Model-And-Hardware-Test-Status",
     "https://github.com/hysel/haven-42/issues/new?template=alpha-bug-report.yml",
     "https://github.com/ollama/ollama/releases",
     "https://ollama.com/download/windows",
@@ -2753,7 +2753,6 @@ lowered = assets.lower()
 assert not re.search(r'''(?i)src\s*=\s*["']https?://|fetch\(\s*["']https?://''', assets)
 external_links = sorted(re.findall(r'''(?i)href\s*=\s*["']https?://[^"']+["']''', assets))
 assert external_links == sorted([
-    'href="https://github.com/hysel/haven-42/wiki/Model-And-Hardware-Test-Status"',
     'href="https://github.com/hysel/haven-42/issues/new?template=alpha-bug-report.yml"',
     'href="https://github.com/ollama/ollama/releases"',
     'href = "https://ollama.com/download/mac"',
@@ -2794,7 +2793,7 @@ PY
   python3 "$REPO_ROOT/scripts/test-folder-selection-foundation.py" |
     grep -q "16 security checks" || return 1
   python3 "$REPO_ROOT/scripts/test-web-research-query-adapter.py" |
-    grep -q "16 security checks" || return 1
+    grep -q "17 security checks" || return 1
   python3 "$REPO_ROOT/scripts/test-web-research-native-transport.py" |
     grep -q "23 offline security checks" || return 1
   python3 "$REPO_ROOT/scripts/test-web-research-native-page-transport.py" |

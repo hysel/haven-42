@@ -36,7 +36,7 @@ def source_fixture(root: Path) -> Path:
     internal = source / "_internal"
     internal.mkdir()
     (internal / "base_library.zip").write_bytes(b"fixture")
-    for name in ("config", "examples", "package", "scripts", "web"):
+    for name in ("config", "examples", "package", "web"):
         directory = internal / name
         directory.mkdir()
         (directory / "fixture.txt").write_text("fixture", encoding="utf-8")
@@ -74,9 +74,9 @@ def main() -> int:
         assert VALIDATOR.EXPECTED_FRAMEWORK_ENTRIES == {
             "Python", "Python.framework", "base_library.zip", "config", "examples",
             "libcrypto.3.dylib", "libssl.3.dylib", "libzstd.1.dylib",
-            "package", "python3.14", "python3__dot__14", "scripts", "web",
+            "package", "python3.14", "python3__dot__14", "web",
         }
-        assert len(VALIDATOR.APP_LINKS) == 12
+        assert len(VALIDATOR.APP_LINKS) == 11
         print("macOS development app validator tests: 4 passed (Windows contract; native link tests run on macOS)")
         return 0
     with tempfile.TemporaryDirectory(prefix="haven42-macos-app-validator-") as temporary:

@@ -157,7 +157,7 @@ class SigningTests(unittest.TestCase):
         self.assertEqual(MODULE.SOURCE_APP_LINKS, BUILDER.APP_LINKS)
         self.assertEqual(MODULE.SOURCE_APP_LINKS, VALIDATOR.APP_LINKS)
         self.assertIn("Contents/Frameworks/examples", MODULE.SOURCE_APP_LINKS)
-        self.assertEqual(len(MODULE.SOURCE_APP_LINKS), 12)
+        self.assertEqual(len(MODULE.SOURCE_APP_LINKS), 11)
 
     def test_framework_macho_files_are_signed_as_one_framework_bundle(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

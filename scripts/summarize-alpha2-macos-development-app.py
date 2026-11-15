@@ -86,7 +86,7 @@ def wrapped_package_records(app: Path) -> list[dict[str, object]]:
         {
             "Python", "Python.framework", "base_library.zip", "config", "examples",
             "libcrypto.3.dylib", "libssl.3.dylib", "libzstd.1.dylib",
-            "package", "python3.14", "scripts", "web",
+            "package", "python3.14", "web",
         }
     ):
         records.extend(logical_file_records(frameworks / name, f"_internal/{name}"))

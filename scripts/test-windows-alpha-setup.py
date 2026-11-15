@@ -254,6 +254,44 @@ def main() -> int:
         MODULE._provider_json = original_provider_json
 
     approvals = MODULE.ApprovalStore("a" * 16)
+    # First-run/relaunch storage matrix: inspection is effect-free, and only an
+    # empty folder can be claimed. Missing receipts never imply completed setup.
+    with tempfile.TemporaryDirectory() as directory:
+        base = Path(directory).resolve()
+        for name in ("fresh", "space in user folder", "Unicode-é"):
+            root = base / name / "Haven42-Data"
+            root.mkdir(parents=True)
+            coordinator = MODULE.SetupCoordinator("b" * 16, root)
+            for _ in range(3):
+                assert MODULE.completed_setup_components(root, cpu) == set()
+                assert coordinator.register_plan(cpu)["phase"] == "idle"
+                assert coordinator.storage_status()["managedComponentsState"] == "empty"
+                assert not list(root.iterdir())
+                checks += 4
+            MODULE._owned_state_root(root, create=True)
+            assert coordinator.completed_setup_identity() is None
+            assert coordinator.completed_setup_candidate() is False
+            assert MODULE.completed_setup_components(root, cpu) == set()
+            checks += 3
+        for payload in ("owner notes", "", "{}", '{"schemaVersion":999}'):
+            root = base / f"occupied-{checks}"
+            root.mkdir()
+            marker = root / MODULE.OWNER_MARKER_NAME
+            marker.write_text(payload, encoding="utf-8")
+            rejected("unowned-portable-data-root", lambda: MODULE._owned_state_root(root, create=True))
+            assert marker.read_text(encoding="utf-8") == payload
+            checks += 2
+        root = base / "read-only"
+        root.mkdir()
+        with mock.patch.object(Path, "open", side_effect=PermissionError("test ACL denial")):
+            rejected("portable-data-marker-write-failed", lambda: MODULE._owned_state_root(root, create=True))
+        assert not list(root.iterdir())
+        checks += 2
+        collision = base / "file-not-directory"
+        collision.write_text("keep", encoding="utf-8")
+        rejected("portable-data-root-unavailable", lambda: MODULE._owned_state_root(collision, create=True))
+        assert collision.read_text(encoding="utf-8") == "keep"
+        checks += 2
     token = approvals.issue(cpu)
     approvals.consume(token, cpu)
     rejected("invalid-or-expired-approval", approvals.consume, token, cpu)
@@ -384,6 +422,11 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as directory:
         base = Path(directory).resolve()
         state_root = base / "Haven42-Data"
+        state_root.mkdir()
+        assert MODULE.SetupCoordinator("c" * 16, state_root).storage_status()["managedComponentsState"] == "empty"
+        assert not list(state_root.iterdir())
+        # Fresh extraction must be claimable after approval, without permitting
+        # removal/ownership of arbitrary populated directories below.
         owned = MODULE._owned_state_root(state_root, create=True)
         (owned / "models").mkdir()
         (owned / "models" / "blob").write_bytes(b"model")
