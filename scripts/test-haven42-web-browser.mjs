@@ -3119,12 +3119,6 @@ try {
   checks += 23;
   trace("alpha-unified-text-conversation-verified");
 
-  await cdp.call("Emulation.clearDeviceMetricsOverride");
-  await delay(50);
-  const emptyContextBaseline = await cdp.evaluate(`(() => {
-    document.querySelector('.context-settings').open = false;
-    return document.querySelector('.context-panel').getBoundingClientRect().height;
-  })()`);
   const contextSelection = await cdp.evaluate(`(async () => {
     await addContextFiles([
       new File(
@@ -3777,16 +3771,27 @@ try {
   await delay(50);
   const documentContextBrowseCleanup = await cdp.evaluate(`(() => {
     document.querySelector('#clear-context').click();
+    const context = document.querySelector('.context-panel');
+    const toolbar = context.querySelector('.context-toolbar');
+    const style = getComputedStyle(context);
+    const px = (value) => Number.parseFloat(value) || 0;
     return {
       files: state.contextFiles.length,
       images: state.contextImages.length,
-      emptyContextHeight: document.querySelector('.context-panel').getBoundingClientRect().height,
+      emptyContextHeight: context.getBoundingClientRect().height,
+      intrinsicEmptyHeight: toolbar.getBoundingClientRect().height
+        + px(style.paddingTop) + px(style.paddingBottom)
+        + px(style.borderTopWidth) + px(style.borderBottomWidth),
+      extraVisibleSections: [...context.children].filter((child) => child !== toolbar && child.getClientRects().length).length,
+      horizontalOverflow: context.scrollWidth > context.clientWidth + 1,
     };
   })()`);
   if (
     documentContextBrowseCleanup.files !== 0
     || documentContextBrowseCleanup.images !== 0
-    || documentContextBrowseCleanup.emptyContextHeight > emptyContextBaseline + 1
+    || Math.abs(documentContextBrowseCleanup.emptyContextHeight - documentContextBrowseCleanup.intrinsicEmptyHeight) > 1
+    || documentContextBrowseCleanup.extraVisibleSections !== 0
+    || documentContextBrowseCleanup.horizontalOverflow
   ) {
     throw new Error(`screenshot-browse-cleanup:${JSON.stringify(documentContextBrowseCleanup)}`);
   }
