@@ -848,7 +848,7 @@ try {
   const detectedIntel = /Accelerator\s*Intel\b/i.test(guided.factsText);
   const showsAmdTools = guided.factsText.includes("AMD graphics tools");
   const showsNvidiaTools = guided.factsText.includes("NVIDIA tools");
-  const showsIntelTools = guided.factsText.includes("Intel oneAPI tools");
+  const showsIntelTools = guided.factsText.includes("Intel graphics tools");
   const guidedIsWindows = /^Operating systemWindows\b/i.test(guided.factsText);
   const guidedIsMacos = /^Operating systemmacOS\b/i.test(guided.factsText);
   const guidedHasInstalledMacosOllama = guidedIsMacos
@@ -3119,6 +3119,12 @@ try {
   checks += 23;
   trace("alpha-unified-text-conversation-verified");
 
+  await cdp.call("Emulation.clearDeviceMetricsOverride");
+  await delay(50);
+  const emptyContextBaseline = await cdp.evaluate(`(() => {
+    document.querySelector('.context-settings').open = false;
+    return document.querySelector('.context-panel').getBoundingClientRect().height;
+  })()`);
   const contextSelection = await cdp.evaluate(`(async () => {
     await addContextFiles([
       new File(
@@ -3780,7 +3786,7 @@ try {
   if (
     documentContextBrowseCleanup.files !== 0
     || documentContextBrowseCleanup.images !== 0
-    || documentContextBrowseCleanup.emptyContextHeight > 80
+    || documentContextBrowseCleanup.emptyContextHeight > emptyContextBaseline + 1
   ) {
     throw new Error(`screenshot-browse-cleanup:${JSON.stringify(documentContextBrowseCleanup)}`);
   }
