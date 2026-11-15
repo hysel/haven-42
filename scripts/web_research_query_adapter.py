@@ -9,6 +9,7 @@ implementation without maintaining a second parser.
 from __future__ import annotations
 
 import importlib.util
+import importlib
 from pathlib import Path
 import sys
 
@@ -18,6 +19,9 @@ ADAPTER_PATH = ROOT / "scripts" / "validate-web-research-query-adapter.py"
 
 
 def _load_adapter():
+    if getattr(sys, "frozen", False):
+        module = importlib.import_module("haven42_reviewed_web_query_adapter")
+        return module
     spec = importlib.util.spec_from_file_location(
         "haven42_reviewed_web_query_adapter", ADAPTER_PATH
     )

@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
+import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +33,18 @@ def response(**changes) -> bytes:
 
 
 class QueryAdapterTests(unittest.TestCase):
+    def test_frozen_defaults_use_embedded_contract(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "config").mkdir()
+            embedded = root / "config/web-research-query-adapter.json"
+            embedded.write_bytes(CONTRACT.read_bytes())
+            with mock.patch.object(sys, "_MEIPASS", str(root), create=True):
+                frozen = importlib.util.module_from_spec(SPEC)
+                SPEC.loader.exec_module(frozen)
+            self.assertEqual(frozen.load_contract.__defaults__, (embedded,))
+            self.assertEqual(frozen.build_request("local AI", 3)["host"], "en.wikipedia.org")
+
     def test_fixed_request_and_engine_derived_destination(self):
         captured = []
         result = MODULE.exercise_fixture_transport("local AI privacy", 3, lambda request: captured.append(request) or response())

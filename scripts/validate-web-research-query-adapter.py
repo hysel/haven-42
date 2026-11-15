@@ -8,11 +8,12 @@ import json
 from datetime import datetime
 from pathlib import Path
 import re
+import sys
 from typing import Callable
 import unicodedata
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
 CONTRACT_PATH = ROOT / "config" / "web-research-query-adapter.json"
 QUERY_CREDENTIAL = re.compile(r"(?i)\b(password|passwd|token|secret|api[-_ ]?key|authorization)\s*[:=]")
 

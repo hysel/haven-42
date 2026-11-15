@@ -35,16 +35,20 @@ jobs:
             label: Windows
             platform: windows-x64
             executable: dist/portable-alpha2/bundle/haven42/haven42.exe
+            archive: haven42-0.4.0-alpha.2-windows-x64-unsigned.zip
             builder: scripts/build-windows-alpha2-candidate.py
             python_asset: python-3.14.6-win32-x64.zip
             python_sha256: dc722964ab28f81f6a0c753ee960871f045d363568f4fb7626cc02c1e0caa1e9
+            archive: haven42-0.4.0-alpha.2-windows-x64-unsigned.zip
           - os: ubuntu-24.04
             label: Linux
             platform: linux-x64
             executable: dist/portable-alpha2/bundle/haven42/haven42
+            archive: haven42-0.4.0-alpha.2-linux-x64-unsigned.tar.gz
             builder: scripts/build-linux-alpha2-candidate.py
             python_asset: python-3.14.6-linux-24.04-x64.tar.gz
             python_sha256: 29dc7f3887a430fe7a0005fee4732b00be1bbed5bf21aa1e43f8d947eb1b9f61
+            archive: haven42-0.4.0-alpha.2-linux-x64-unsigned.tar.gz
 
     steps:
       - name: Checkout exact source without credentials
@@ -53,7 +57,7 @@ jobs:
           persist-credentials: false
 
       - name: Select exact package Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.6"
 
@@ -90,8 +94,14 @@ jobs:
       - name: Reverify exact Alpha 2 candidate packet
         run: python ${{ matrix.builder }} --portable-root dist/portable-alpha2 --output dist/alpha2-candidate --verify-only
 
+      - name: Verify three fresh extractions of the actual user archive
+        run: python scripts/test-user-package.py --archive dist/alpha2-candidate/${{ matrix.archive }} --runs 3
+
+      - name: Verify three fresh extractions of the actual user archive
+        run: python scripts/test-user-package.py --archive dist/alpha2-candidate/${{ matrix.archive }} --runs 3
+
       - name: Upload candidate packet for cross-platform pairing
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: haven42-alpha2-${{ matrix.platform }}-candidate
           path: dist/alpha2-candidate/
@@ -111,12 +121,12 @@ jobs:
           persist-credentials: false
 
       - name: Select verification Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.6"
 
       - name: Download same-run candidate packets
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: haven42-alpha2-*-candidate
           path: dist/alpha2-pair
@@ -129,8 +139,36 @@ jobs:
           --expected-commit ${{ github.event.pull_request.head.sha || github.sha }}
           --output dist/alpha2-pair-verification.json
 
+      - name: Prepare application-only Windows download
+        run: >-
+          python scripts/test-user-package.py
+          --archive dist/alpha2-pair/haven42-alpha2-windows-x64-candidate/haven42-0.4.0-alpha.2-windows-x64-unsigned.zip
+          --extract-only dist/windows-user-download
+
+      - name: Upload application-only Windows download
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Haven42-Windows-test-app
+          path: dist/windows-user-download/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Prepare application-only Linux download
+        run: >-
+          python scripts/test-user-package.py
+          --archive dist/alpha2-pair/haven42-alpha2-linux-x64-candidate/haven42-0.4.0-alpha.2-linux-x64-unsigned.tar.gz
+          --extract-only dist/linux-user-download
+
+      - name: Upload application-only Linux download
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Haven42-Linux-test-app
+          path: dist/linux-user-download/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload cross-platform verification report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: haven42-alpha2-candidate-pair-verification
           path: dist/alpha2-pair-verification.json

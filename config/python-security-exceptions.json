@@ -47,72 +47,72 @@
     {
       "path": "scripts/test-haven42-web.py",
       "rule": "B310",
-      "line": 248,
-      "sourceSha256": "42f8b0c13fd8cc07652a745fab18035a1489fb3ea435f8c9ecdd12e41ac4f832",
+      "line": 251,
+      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
       "severity": "MEDIUM",
       "reason": "Local-web test harness requests the ephemeral loopback test server; source-bound test probe, not a production URL input."
     },
     {
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
-      "line": 484,
-      "sourceSha256": "42f8b0c13fd8cc07652a745fab18035a1489fb3ea435f8c9ecdd12e41ac4f832",
+      "line": 555,
+      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
     {
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
-      "line": 485,
-      "sourceSha256": "42f8b0c13fd8cc07652a745fab18035a1489fb3ea435f8c9ecdd12e41ac4f832",
+      "line": 556,
+      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
     {
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
-      "line": 488,
-      "sourceSha256": "42f8b0c13fd8cc07652a745fab18035a1489fb3ea435f8c9ecdd12e41ac4f832",
+      "line": 559,
+      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
     {
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
-      "line": 489,
-      "sourceSha256": "42f8b0c13fd8cc07652a745fab18035a1489fb3ea435f8c9ecdd12e41ac4f832",
+      "line": 560,
+      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
     {
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
-      "line": 501,
-      "sourceSha256": "42f8b0c13fd8cc07652a745fab18035a1489fb3ea435f8c9ecdd12e41ac4f832",
+      "line": 572,
+      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
     {
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
-      "line": 566,
-      "sourceSha256": "42f8b0c13fd8cc07652a745fab18035a1489fb3ea435f8c9ecdd12e41ac4f832",
+      "line": 637,
+      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
     {
       "path": "scripts/test-haven42-web.py",
       "rule": "B310",
-      "line": 966,
-      "sourceSha256": "42f8b0c13fd8cc07652a745fab18035a1489fb3ea435f8c9ecdd12e41ac4f832",
+      "line": 1037,
+      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
       "severity": "MEDIUM",
       "reason": "Local-web test harness requests the ephemeral loopback test server; source-bound test probe, not a production URL input."
     },
     {
       "path": "scripts/test-haven42-web.py",
       "rule": "B104",
-      "line": 3202,
-      "sourceSha256": "42f8b0c13fd8cc07652a745fab18035a1489fb3ea435f8c9ecdd12e41ac4f832",
+      "line": 3315,
+      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
       "severity": "MEDIUM",
       "reason": "Negative test requires wildcard server binding to fail before accepting connections."
     },
@@ -136,7 +136,7 @@
       "path": "scripts/test-portable-package.py",
       "rule": "B310",
       "line": 65,
-      "sourceSha256": "0e4b2947be32b012cddb10791ec0ce3cc2492861634b96943aef30ae99f966ec",
+      "sourceSha256": "84eee81477f6c4e8093eeec13786c57188162ba5636a59fef7200d3e90698087",
       "severity": "MEDIUM",
       "reason": "Package smoke harness requests its freshly launched loopback app, including explicit bad-Host/error tests and relaunch checks. These are test probes, not production URL inputs."
     },
@@ -144,7 +144,7 @@
       "path": "scripts/test-portable-package.py",
       "rule": "B310",
       "line": 163,
-      "sourceSha256": "0e4b2947be32b012cddb10791ec0ce3cc2492861634b96943aef30ae99f966ec",
+      "sourceSha256": "84eee81477f6c4e8093eeec13786c57188162ba5636a59fef7200d3e90698087",
       "severity": "MEDIUM",
       "reason": "Package smoke harness requests its freshly launched loopback app, including explicit bad-Host/error tests and relaunch checks. These are test probes, not production URL inputs."
     },
@@ -152,15 +152,15 @@
       "path": "scripts/test-portable-package.py",
       "rule": "B310",
       "line": 200,
-      "sourceSha256": "0e4b2947be32b012cddb10791ec0ce3cc2492861634b96943aef30ae99f966ec",
+      "sourceSha256": "84eee81477f6c4e8093eeec13786c57188162ba5636a59fef7200d3e90698087",
       "severity": "MEDIUM",
       "reason": "Package smoke harness requests its freshly launched loopback app, including explicit bad-Host/error tests and relaunch checks. These are test probes, not production URL inputs."
     },
     {
       "path": "scripts/test-portable-package.py",
       "rule": "B310",
-      "line": 687,
-      "sourceSha256": "0e4b2947be32b012cddb10791ec0ce3cc2492861634b96943aef30ae99f966ec",
+      "line": 688,
+      "sourceSha256": "84eee81477f6c4e8093eeec13786c57188162ba5636a59fef7200d3e90698087",
       "severity": "MEDIUM",
       "reason": "Package smoke harness requests its freshly launched loopback app, including explicit bad-Host/error tests and relaunch checks. These are test probes, not production URL inputs."
     },

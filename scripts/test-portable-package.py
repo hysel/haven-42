@@ -532,10 +532,11 @@ def test_hostile_packages(executable: Path) -> None:
         executable,
         lambda root: (root / "config/unexpected.json").write_text("{}", encoding="utf-8"),
     )
-    assert_integrity_failure(
-        executable,
-        lambda root: (root / "scripts/unexpected.py").write_text("pass\n", encoding="utf-8"),
-    )
+    def unexpected_source(root: Path) -> None:
+        (root / "scripts").mkdir(exist_ok=True)
+        (root / "scripts/unexpected.py").write_text("pass\n", encoding="utf-8")
+
+    assert_integrity_failure(executable, unexpected_source)
 
     def traversal(root: Path) -> None:
         path = root / "package/resource-integrity.json"

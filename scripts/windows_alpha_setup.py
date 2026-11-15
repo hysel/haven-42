@@ -173,6 +173,8 @@ def _assert_safe_root(path: Path, *, create: bool = False) -> Path:
             break
         cursor = cursor.parent
     resolved = lexical.resolve(strict=False)
+    if resolved.exists() and not resolved.is_dir():
+        raise SetupError("portable-data-root-unavailable")
     if create:
         resolved.mkdir(parents=True, exist_ok=True)
     cursor = resolved
@@ -214,7 +216,9 @@ def _owned_state_root(path: Path, *, create: bool) -> Path:
     existed = path.exists()
     root = _assert_safe_root(path, create=create)
     marker = root / OWNER_MARKER_NAME
-    if not existed and create:
+    # Extracted packages intentionally contain an empty data directory. Adopt
+    # only a genuinely empty, link-checked root, and only after setup approval.
+    if create and (not existed or not any(root.iterdir())):
         try:
             with marker.open("x", encoding="utf-8", newline="\n") as handle:
                 json.dump(OWNER_MARKER, handle, indent=2, sort_keys=True)
@@ -685,6 +689,9 @@ def completed_setup_components(state_root: Path, plan: dict[str, Any]) -> set[st
     """Identify receipt-backed portable files that can be verified and reused."""
     validated = validate_setup_plan(plan)
     if not state_root.exists():
+        return set()
+    safe_root = _assert_safe_root(state_root, create=False)
+    if not any(safe_root.iterdir()):
         return set()
     root = _owned_state_root(state_root, create=False)
     journal = root / JOURNAL_NAME
@@ -1561,8 +1568,10 @@ class SetupCoordinator:
             portable_state = "empty"
         else:
             try:
-                _owned_state_root(self.root, create=False)
-                portable_state = "managed"
+                root = _assert_safe_root(self.root, create=False)
+                if any(root.iterdir()):
+                    _owned_state_root(self.root, create=False)
+                    portable_state = "managed"
             except SetupError:
                 portable_state = "blocked-unrecognized"
         legacy_state = "empty"
@@ -1599,7 +1608,7 @@ class SetupCoordinator:
                 journal.is_symlink() or _is_reparse_point(journal)
                 or not journal.is_file() or journal.stat().st_size > 4096
             ):
-                return False
+                return None
             receipt = json.loads(journal.read_text(encoding="ascii"))
             registry = load_component_registry()
             catalog = load_model_catalog()
