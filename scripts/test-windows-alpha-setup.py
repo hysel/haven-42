@@ -204,7 +204,7 @@ def main() -> int:
     # Post-download failures must survive the real diagnostic boundary, preserve
     # local files, stop the engine, and remain retryable without downloading again.
     with tempfile.TemporaryDirectory() as directory:
-        base = Path(directory)
+        base = Path(directory).resolve()
         state_root = base / "Haven42-Data"
         owned = MODULE._owned_state_root(state_root, create=True)
         runtime_version = MODULE.load_component_registry()["components"][0]["version"]
