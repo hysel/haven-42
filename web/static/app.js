@@ -2479,10 +2479,17 @@ function updateManagedSetupAvailability(status) {
     approvalDescription.textContent = "Allow Haven 42 to retry only the missing local AI model, keep verified files in Haven42-Data, start the local AI engine, and run a short private test.";
   } else if (failedValidation) {
     disclosure.textContent = "The model is downloaded in Haven42-Data, but the local AI test did not finish successfully.";
-    progress.textContent = `${humanError(new Error(status.error))} Retrying will reuse the downloaded model.`;
+    progress.textContent = `${humanError(new Error(status.error))} Retrying will reuse the downloaded model. Local AI setup is not complete. Reference: ${status.error}. If retry fails, save a support report from Troubleshooting logs; you do not need to delete the model or reinstall.`;
     approvalDescription.textContent = "Allow Haven 42 to reuse the downloaded model, restart the local AI engine, and repeat its short private test. Nothing will be downloaded or replaced.";
+  } else if (status.phase === "failed" && status.error === "setup-internal-failure") {
+    disclosure.textContent = "Haven 42 could not finish setup. Downloaded files have been kept; local AI setup is not complete.";
+    progress.textContent = "Save a support report from Troubleshooting logs so the failed setup stage can be checked. Reference: setup-internal-failure. You do not need to delete the model or reinstall.";
+    approvalDescription.textContent = "Allow Haven 42 to retry setup, checking existing local files before downloading any missing items.";
   } else {
     approvalDescription.textContent = "Allow Haven 42 to download any missing items shown above, keep them in Haven42-Data, start the local AI engine, and run a short private test.";
+    if (status.phase === "failed") {
+      progress.textContent = `${humanError(new Error(status.error))} Local AI setup is not complete. Save a support report from Troubleshooting logs if retry fails. Reference: setup-failed.`;
+    }
   }
 }
 
@@ -3136,7 +3143,11 @@ async function runManagedAlphaSetup(plan, button, consent, approvalPanel, review
         failed: "Setup stopped safely", cancelled: "Setup cancelled",
       };
       const safeError = status.error ? ` · ${humanError(new Error(status.error))}` : "";
-      progress.textContent = `${labels[status.phase] || "Preparing"} · ${status.progressPercent}%${safeError}`;
+      // refreshAlphaSetupProgress already renders recovery instructions for a
+      // failed operation. Do not overwrite those with a generic terminal label.
+      if (status.phase !== "failed") {
+        progress.textContent = `${labels[status.phase] || "Preparing"} · ${status.progressPercent}%${safeError}`;
+      }
       if (status.phase === "complete") {
         const connection = await api("/api/alpha/connect-managed-provider", {});
         validateManagedProviderResume(connection);

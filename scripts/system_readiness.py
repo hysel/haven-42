@@ -529,6 +529,29 @@ def _gpu_items(runner: ProbeRunner, system: str) -> list[dict[str, Any]]:
     return items
 
 
+def _cpu_model(runner: ProbeRunner, system: str) -> str | None:
+    """Read only the processor product label, never a machine identifier."""
+    try:
+        if system == "windows":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                value, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+            return _sanitize_text(value) if isinstance(value, str) else None
+        if system == "macos":
+            result = runner.run("sysctl", ("-n", "machdep.cpu.brand_string"))
+            return _sanitize_text(result["output"]) if result["state"] == "detected" else None
+        if system == "linux":
+            with open("/proc/cpuinfo", encoding="utf-8") as handle:
+                content = handle.read(16384)
+            for line in content.splitlines():
+                key, separator, value = line.partition(":")
+                if separator and key.strip().lower() == "model name":
+                    return _sanitize_text(value)
+    except (ImportError, OSError, ValueError):
+        pass
+    return None
+
+
 def inspect_system(runner: ProbeRunner | None = None) -> dict[str, Any]:
     runner = runner or ProbeRunner()
     system = platform.system().lower()
@@ -610,6 +633,7 @@ def inspect_system(runner: ProbeRunner | None = None) -> dict[str, Any]:
             "operatingSystem": system,
             "architecture": architecture,
             "logicalProcessors": os.cpu_count(),
+            "cpuModel": _cpu_model(runner, system),
             "systemMemoryGiB": memory,
             "availableStorageGiB": storage,
             "productName": (
@@ -679,7 +703,7 @@ def validate_snapshot(snapshot: dict[str, Any]) -> None:
         "productName", "buildNumber", "cpuFeatures", "pendingRestart",
         "distributionId", "distributionVersion", "kernelVersion", "libcFamily",
         "libcVersion", "desktopEnvironmentReported", "sessionTypeReported",
-        "sessionMetadataTrusted",
+        "sessionMetadataTrusted", "cpuModel",
     }
     if not required_platform <= set(platform_facts) or not set(platform_facts) <= allowed_platform:
         raise ReadinessError("invalid-readiness-snapshot")
@@ -700,7 +724,7 @@ def validate_snapshot(snapshot: dict[str, Any]) -> None:
         ):
             raise ReadinessError("invalid-readiness-snapshot")
     optional_text_limits = {
-        "productName": 160, "distributionId": 64, "distributionVersion": 64,
+        "productName": 160, "cpuModel": 160, "distributionId": 64, "distributionVersion": 64,
         "kernelVersion": 96, "libcFamily": 32, "libcVersion": 32,
         "desktopEnvironmentReported": 64, "sessionTypeReported": 32,
     }

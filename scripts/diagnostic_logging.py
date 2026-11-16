@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -23,6 +24,8 @@ EVENT_FILE_NAME = "events.jsonl"
 ROTATED_EVENT_FILE_NAME = "events.1.jsonl"
 SESSION_MARKER_NAME = ".session-active"
 REPORT_DIRECTORY_NAME = "Reports"
+HARDWARE_FILE_NAME = "hardware.json"
+HARDWARE_TEMP_NAME = re.compile(r"\.hardware-[a-f0-9]{16}\.tmp")
 MAX_EVENT_FILE_BYTES = 256 * 1024
 MAX_VISIBLE_EVENTS = 100
 MAX_REPORT_FILES = 5
@@ -62,6 +65,42 @@ def _is_link_or_reparse(path: Path) -> bool:
 
 def _timestamp() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def hardware_summary(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Project scan results onto an explicit, bounded non-identifying schema."""
+    def text(value: Any) -> str | None:
+        if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9 ()+.,_@-]{1,160}", value) or re.search(r"\S+@\S+", value):
+            return None
+        return value
+
+    def number(value: Any) -> int | float | None:
+        return value if type(value) in (int, float) and 0 <= value <= 10**6 and math.isfinite(value) else None
+
+    facts = snapshot.get("platform", {})
+    if not isinstance(facts, dict):
+        facts = {}
+    accelerators = snapshot.get("accelerators", [])
+    if not isinstance(accelerators, list):
+        accelerators = []
+    return {
+        "schemaVersion": 1, "kind": "haven42-diagnostic-hardware",
+        "platform": {
+            **{key: text(facts.get(key)) for key in (
+                "operatingSystem", "productName", "architecture", "cpuModel",
+                "distributionId", "distributionVersion",
+            )},
+            **{key: number(facts.get(key)) for key in (
+                "logicalProcessors", "systemMemoryGiB", "buildNumber",
+            )},
+            "cpuFeatures": [item for item in facts.get("cpuFeatures", []) if isinstance(item, str) and item in {"sse2", "sse3", "avx", "avx2"}][:4]
+            if isinstance(facts.get("cpuFeatures", []), list) else [],
+        },
+        "accelerators": [{
+            **{key: text(item.get(key)) for key in ("vendor", "model", "memoryType", "driverVersion")},
+            "memoryGiB": number(item.get("memoryGiB")),
+        } for item in accelerators[:16] if isinstance(item, dict)],
+    }
 
 
 class DiagnosticLogger:
@@ -212,6 +251,44 @@ class DiagnosticLogger:
                 events.append(value)
         return events[-MAX_VISIBLE_EVENTS:]
 
+    def record_hardware(self, snapshot: dict[str, Any]) -> bool:
+        """Keep one local sanitized scan; report export remains user-initiated."""
+        value = hardware_summary(snapshot)
+        with self._lock:
+            if self._closed or self._removed_for_session:
+                return False
+            temporary = self.root / f".hardware-{secrets.token_hex(8)}.tmp"
+            identity = None
+            try:
+                self._ensure_root()
+                target = self.root / HARDWARE_FILE_NAME
+                if target.exists() and (_is_link_or_reparse(target) or not target.is_file()):
+                    raise DiagnosticLogError("unsafe-diagnostic-hardware-file")
+                self._write_report(temporary, value)
+                identity = temporary.stat()
+                os.replace(temporary, target)
+                return True
+            except (OSError, DiagnosticLogError):
+                return False
+            finally:
+                try:
+                    if identity is not None and not _is_link_or_reparse(temporary) and os.path.samestat(identity, temporary.lstat()):
+                        temporary.unlink()
+                except OSError:
+                    pass
+
+    def _read_hardware(self) -> dict[str, Any] | None:
+        target = self.root / HARDWARE_FILE_NAME
+        try:
+            if not target.exists() or _is_link_or_reparse(target) or target.stat().st_size > 16384:
+                return None
+            value = json.loads(target.read_text(encoding="utf-8"))
+            if not isinstance(value, dict) or value != hardware_summary(value):
+                return None
+            return value
+        except (OSError, UnicodeError, ValueError):
+            return None
+
     def summary(self) -> dict[str, Any]:
         with self._lock:
             if self._removed_for_session:
@@ -318,6 +395,7 @@ class DiagnosticLogger:
                 "createdAt": _timestamp(),
                 "appVersion": self.app_version,
                 "events": events,
+                "hardware": self._read_hardware(),
                 "containsUserContent": False,
                 "automaticUpload": False,
             }
@@ -401,7 +479,7 @@ class DiagnosticLogger:
             if self._removed_for_session:
                 raise DiagnosticLogError("diagnostics-removed-for-session")
             self._ensure_root()
-            for name in (EVENT_FILE_NAME, ROTATED_EVENT_FILE_NAME):
+            for name in (EVENT_FILE_NAME, ROTATED_EVENT_FILE_NAME, HARDWARE_FILE_NAME):
                 path = self.root / name
                 if path.exists():
                     if _is_link_or_reparse(path):
@@ -412,9 +490,9 @@ class DiagnosticLogger:
     def remove_all(self) -> dict[str, Any]:
         with self._lock:
             self._ensure_root()
-            allowed = {MARKER_NAME, EVENT_FILE_NAME, ROTATED_EVENT_FILE_NAME, SESSION_MARKER_NAME, REPORT_DIRECTORY_NAME}
+            allowed = {MARKER_NAME, EVENT_FILE_NAME, ROTATED_EVENT_FILE_NAME, SESSION_MARKER_NAME, REPORT_DIRECTORY_NAME, HARDWARE_FILE_NAME}
             for item in self.root.iterdir():
-                if item.name not in allowed or _is_link_or_reparse(item):
+                if (item.name not in allowed and not HARDWARE_TEMP_NAME.fullmatch(item.name)) or _is_link_or_reparse(item):
                     raise DiagnosticLogError("unsafe-diagnostic-root-entry")
                 if item.name == REPORT_DIRECTORY_NAME:
                     if not item.is_dir():

@@ -167,8 +167,8 @@
     {
       "path": "scripts/test-system-readiness.py",
       "rule": "B108",
-      "line": 99,
-      "sourceSha256": "e2f6c20efb3397f9f1c34c6786ae45be772505ce2d1ec63afd53ed9695e9f937",
+      "line": 108,
+      "sourceSha256": "02519cc0ad2a2338049edfa156d95f679afb0a8019f4d31cc58191f938f1ff4b",
       "severity": "MEDIUM",
       "reason": "Negative fixture requires untrusted temporary os-release path to be rejected."
     },

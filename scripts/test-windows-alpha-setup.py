@@ -10,6 +10,7 @@ import stat
 import tempfile
 import types
 import zipfile
+from diagnostic_logging import DiagnosticLogger
 from pathlib import Path
 from unittest import mock
 
@@ -199,6 +200,73 @@ def main() -> int:
         checks += 10
     finally:
         MODULE._provider_json = original_provider_json
+
+    # Post-download failures must survive the real diagnostic boundary, preserve
+    # local files, stop the engine, and remain retryable without downloading again.
+    with tempfile.TemporaryDirectory() as directory:
+        base = Path(directory)
+        state_root = base / "Haven42-Data"
+        owned = MODULE._owned_state_root(state_root, create=True)
+        runtime_version = MODULE.load_component_registry()["components"][0]["version"]
+        runtime = owned / "runtime" / runtime_version
+        runtime.mkdir(parents=True)
+        (runtime / "ollama.exe").write_bytes(b"signed-runtime")
+        models = owned / "models"
+        models.mkdir()
+        retained = models / "retained-test-model"
+        retained.write_bytes(b"keep-this-model")
+        logger = DiagnosticLogger("0.4.0-alpha.2", base / "Haven42-Logs")
+        failures = [
+            MODULE.SetupError(code) for code in (
+                "managed-inference-request-failed", "managed-inference-request-rejected",
+                "managed-inference-response-invalid", "managed-inference-validation-failed",
+                "managed-model-status-request-failed", "managed-model-status-request-rejected",
+                "managed-model-status-response-invalid", "managed-model-not-loaded",
+                "managed-accelerator-not-active",
+            )
+        ] + [RuntimeError("PRIVATE_EXCEPTION_SENTINEL")]
+        try:
+            for failure in failures:
+                coordinator = MODULE.SetupCoordinator("s" * 16, state_root, logger.record)
+                coordinator.register_plan(cpu)
+                coordinator.process = mock.Mock()
+                coordinator.process.is_running.return_value = True
+                with (
+                    mock.patch.object(MODULE, "verify_runtime_integrity"),
+                    mock.patch.object(MODULE, "verify_authenticode"),
+                    mock.patch.object(MODULE, "wait_for_managed_provider"),
+                    mock.patch.object(MODULE, "registered_model_present", return_value=True),
+                    mock.patch.object(MODULE, "download_registered_component") as download,
+                    mock.patch.object(MODULE, "pull_registered_model") as pull,
+                    mock.patch.object(MODULE, "validate_managed_inference", side_effect=failure) as validate,
+                ):
+                    coordinator._run(cpu)
+                    failed = coordinator.status()
+                    code = str(failure) if isinstance(failure, MODULE.SetupError) else "setup-internal-failure"
+                    assert failed["phase"] == "failed" and failed["error"] == code
+                    assert coordinator.process.stop.call_count == 1
+                    assert retained.read_bytes() == b"keep-this-model"
+                    assert json.loads((owned / MODULE.JOURNAL_NAME).read_text())["phase"] == "failed"
+                    events = logger.summary()["events"]
+                    assert events[-1]["code"] == "MANAGED_SETUP_FAILED"
+                    assert any(event["code"] == "MANAGED_SETUP_FAILED_DURING_LOCAL_TEST" for event in events)
+                    assert any(event["code"] == MODULE.SETUP_FAILURE_DIAGNOSTIC_CODES[code] for event in events)
+                    validate.side_effect = None
+                    coordinator._run(cpu)
+                    assert coordinator.status()["phase"] == "complete"
+                    assert retained.read_bytes() == b"keep-this-model"
+                    download.assert_not_called()
+                    pull.assert_not_called()
+                    checks += 11
+            report = logger.save_support_report()
+            report_text = (logger.root / "Reports" / report["fileName"]).read_text()
+            assert "MANAGED_SETUP_FAILED_DURING_LOCAL_TEST" in report_text
+            assert "MANAGED_SETUP_INTERNAL_FAILURE" in report_text
+            assert "PRIVATE_EXCEPTION_SENTINEL" not in report_text
+            assert str(base) not in report_text
+            checks += 4
+        finally:
+            logger.close()
 
     class PullResponse:
         def __init__(self, records):
