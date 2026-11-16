@@ -48,6 +48,15 @@ def expect_error(code: str, function, *arguments) -> None:
 
 def main() -> int:
     checks = 0
+    with mock.patch("builtins.open", mock.mock_open(read_data="model name : Test CPU\nSerial : PRIVATE_SERIAL\n")):
+        assert READINESS._cpu_model(FakeRunner(), "linux") == "Test CPU"
+    mac_cpu = mock.Mock()
+    mac_cpu.run.return_value = {"state": "detected", "output": "Apple M4"}
+    assert READINESS._cpu_model(mac_cpu, "macos") == "Apple M4"
+    mac_cpu.run.assert_called_once_with("sysctl", ("-n", "machdep.cpu.brand_string"))
+    with mock.patch("builtins.open", side_effect=OSError):
+        assert READINESS._cpu_model(FakeRunner(), "linux") is None
+    checks += 3
     detection_cases = json.loads(
         (ROOT / "examples/fixtures/linux-system-detection-cases.json").read_text(
             encoding="utf-8"

@@ -1070,9 +1070,66 @@ try {
       || !failedValidationPresentation.disclosure.includes('model is downloaded')
       || !failedValidationPresentation.progress.includes('stopped responding during its private test')
       || !failedValidationPresentation.progress.includes('reuse the downloaded model')
+      || !failedValidationPresentation.progress.includes('Reference: managed-inference-request-failed')
+      || !failedValidationPresentation.progress.includes('Local AI setup is not complete')
+      || !failedValidationPresentation.progress.includes('save a support report')
       || !failedValidationPresentation.componentProgress.includes('Model download complete')
       || !failedValidationPresentation.troubleshootingVisible
     ) throw new Error(`setup-failed-validation:${JSON.stringify(failedValidationPresentation)}`);
+    const failedSetupExecution = await cdp.evaluate(`(async () => {
+      const originalApi = api;
+      const originalRefresh = refreshAlphaSetupProgress;
+      const before = {connected: state.connected, model: selectedModel('general.chat')};
+      const calls = [];
+      const status = await (await fetch('/api/alpha/setup-status', {credentials: 'same-origin', cache: 'no-store'})).json();
+      const failed = {...status, phase: 'failed', error: 'managed-inference-request-failed'};
+      const button = document.createElement('button');
+      const consent = document.createElement('input');
+      consent.checked = true;
+      try {
+        api = async (path) => {
+          calls.push(path);
+          if (path === '/api/alpha/setup-approve') return {approvalToken: 'fixture'};
+          if (path === '/api/alpha/setup-execute') return {};
+          if (path === '/api/alpha/diagnostics') return originalApi(path);
+          throw new Error('unexpected-failed-setup-call:' + path);
+        };
+        refreshAlphaSetupProgress = async () => {
+          updateManagedSetupAvailability(failed);
+          return failed;
+        };
+        await runManagedAlphaSetup({alphaCandidate: {managedPlan: {planId: 'fixture', effects: []}}},
+          button, consent, document.createElement('div'), document.querySelector('#alpha-setup-review'));
+        return {
+          calls, before, connected: state.connected, model: selectedModel('general.chat'),
+          progress: document.querySelector('#alpha-setup-progress').textContent,
+          operationActive: state.setupOperationActive, consent: consent.checked,
+        };
+      } finally {
+        api = originalApi;
+        refreshAlphaSetupProgress = originalRefresh;
+        await refreshAlphaSetupProgress();
+      }
+    })()`);
+    if (failedSetupExecution.calls.join(',') !== '/api/alpha/setup-approve,/api/alpha/setup-execute,/api/alpha/diagnostics'
+      || failedSetupExecution.connected !== failedSetupExecution.before.connected
+      || failedSetupExecution.model !== failedSetupExecution.before.model
+      || failedSetupExecution.operationActive || failedSetupExecution.consent
+      || !failedSetupExecution.progress.includes('Reference: managed-inference-request-failed')) {
+      throw new Error('failed-setup-must-not-connect-or-overwrite-recovery:' + JSON.stringify(failedSetupExecution));
+    }
+    const internalFailurePresentation = await cdp.evaluate(`(async () => {
+      const status = await (await fetch('/api/alpha/setup-status', {credentials: 'same-origin', cache: 'no-store'})).json();
+      updateManagedSetupAvailability({...status, phase: 'failed', error: 'setup-internal-failure'});
+      const result = document.querySelector('#alpha-setup-progress').textContent;
+      await refreshAlphaSetupProgress();
+      return result;
+    })()`);
+    if (!internalFailurePresentation.includes('Reference: setup-internal-failure')
+      || !internalFailurePresentation.includes('Save a support report')
+      || !internalFailurePresentation.includes('do not need to delete the model')) {
+      throw new Error('setup-internal-failure-guidance');
+    }
     const setupDetailsPersistence = await cdp.evaluate(`(async () => {
       const response = await fetch('/api/alpha/setup-status', {credentials: 'same-origin', cache: 'no-store'});
       const status = await response.json();

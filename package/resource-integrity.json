@@ -3,8 +3,8 @@
   "resources": [
     {
       "path": "web/static/index.html",
-      "sha256": "ad14e7a7b114f15978aaea4166721b612e50a68a4852d362c3524a497901fafa",
-      "sizeBytes": 78015
+      "sha256": "30b601f859808885cad722ded3b01786e66ede0ccfd47be18ca2c11c4b15e797",
+      "sizeBytes": 78218
     },
     {
       "path": "web/static/accessibility.html",
@@ -13,8 +13,8 @@
     },
     {
       "path": "web/static/app.js",
-      "sha256": "7692f22968ed80e6e33325a12654653ce4b16d97bd407ea77a5a3c3ac2e7567b",
-      "sizeBytes": 331759
+      "sha256": "0a5678311f9f9ada6ae9b29447e360d11abd4d00813fba57fa71ff83e7fa820e",
+      "sizeBytes": 332940
     },
     {
       "path": "web/static/styles.css",

@@ -294,6 +294,57 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="haven42-hardware-diagnostics-") as raw:
+        logger = LOGS.DiagnosticLogger("0.4.0-alpha.2", log_root(Path(raw)))
+        sample = {
+            "platform": {
+                "operatingSystem": "windows", "productName": "Windows 11",
+                "architecture": "amd64", "cpuModel": "Intel Core CPU @ 3.60GHz",
+                "systemMemoryGiB": 32.0, "logicalProcessors": 16, "buildNumber": 26100,
+                "cpuFeatures": ["avx2", {"secret": "private"}],
+                "hostname": "PRIVATE_HOST_SENTINEL", "username": "PRIVATE_USER_SENTINEL",
+                "serialNumber": "PRIVATE_SERIAL_SENTINEL", "address": "PRIVATE_ADDRESS_SENTINEL",
+            },
+            "accelerators": [
+                {"vendor": "NVIDIA", "model": "NVIDIA Test GPU", "memoryGiB": 8,
+                 "driverVersion": "610.00", "memoryType": "dedicated", "uuid": "PRIVATE_GPU_SENTINEL"},
+                {"vendor": "Intel", "model": "Integrated graphics", "memoryGiB": None},
+            ],
+            "installedModels": ["PRIVATE_MODEL_SENTINEL"], "rawOutput": "PRIVATE_RAW_SENTINEL",
+        }
+        try:
+            assert logger.record_hardware(sample)
+            target = logger.root / LOGS.HARDWARE_FILE_NAME
+            hardware = json.loads(target.read_text())
+            assert hardware["platform"]["cpuModel"] == "Intel Core CPU @ 3.60GHz"
+            assert hardware["platform"]["systemMemoryGiB"] == 32
+            assert hardware["platform"]["cpuFeatures"] == ["avx2"]
+            assert len(hardware["accelerators"]) == 2
+            assert hardware["accelerators"][0]["memoryGiB"] == 8
+            assert hardware["accelerators"][1]["memoryGiB"] is None
+            assert "PRIVATE_" not in target.read_text()
+            report = logger.save_support_report()
+            payload = json.loads((logger.root / "Reports" / report["fileName"]).read_text())
+            assert payload["hardware"] == hardware
+            logger.clear_events()
+            assert not target.exists()
+            assert logger.record_hardware({"platform": {"cpuModel": "person@example.invalid", "systemMemoryGiB": float("nan")}, "accelerators": []})
+            safe = json.loads(target.read_text())
+            assert safe["platform"]["cpuModel"] is None
+            assert safe["platform"]["systemMemoryGiB"] is None
+            assert safe["accelerators"] == []
+            assert logger.record_hardware({"platform": {"cpuModel": "C:\\Users\\private", "systemMemoryGiB": True}})
+            assert logger._read_hardware()["platform"]["cpuModel"] is None
+            assert logger._read_hardware()["platform"]["systemMemoryGiB"] is None
+            target.write_text('{"hostname": "PRIVATE_HOST_SENTINEL"}')
+            assert logger._read_hardware() is None
+            logger.remove_all()
+            assert not logger.record_hardware(sample)
+            assert not logger.root.exists()
+        finally:
+            logger.close()
+    print("Hardware diagnostic projection, export, privacy and removal: passed.")
+
     # Exercise the server's literal event contracts through the real logger.
     # Unknown categories are intentionally rejected rather than persisted.
     tree = ast.parse((ROOT / "web/server.py").read_text(encoding="utf-8"))

@@ -2888,6 +2888,7 @@ class HavenState:
                 self.readiness_snapshot = snapshot
                 self.readiness_created = time.monotonic()
             self.diagnostics.record("setup", "READINESS_SCAN_COMPLETED", "completed")
+            self.diagnostics.record_hardware(snapshot)
             return snapshot
         except ReadinessError as error:
             self.diagnostics.record("setup", "READINESS_SCAN_FAILED", "failed")

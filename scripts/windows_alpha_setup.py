@@ -74,6 +74,7 @@ MODEL_DECISION_CODES = {
     "qwen35-35b-q4": "SETUP_MODEL_QWEN35_35B_Q4_SELECTED",
 }
 SETUP_FAILURE_DIAGNOSTIC_CODES = {
+    "setup-internal-failure": "MANAGED_SETUP_INTERNAL_FAILURE",
     "managed-provider-start-timeout": "MANAGED_PROVIDER_START_TIMEOUT",
     "managed-provider-exited-before-ready": "MANAGED_PROVIDER_EXITED_EARLY",
     "managed-provider-exited-during-validation": "MANAGED_PROVIDER_EXITED_DURING_VALIDATION",
@@ -1790,6 +1791,7 @@ class SetupCoordinator:
             self._emit("setup", "MANAGED_SETUP_COMPLETED", "completed")
         except Exception as error:
             with self._lock:
+                failed_phase = self._status["phase"]
                 preserved_progress = self._status["progressPercent"]
                 active_component_id = self._active_component_id
                 active_component = next((
@@ -1805,9 +1807,21 @@ class SetupCoordinator:
                 "portable-data-root-unavailable",
             }:
                 self._emit("storage", "SETUP_STORAGE_WRITE_FAILED", "failed")
-            diagnostic_code = SETUP_FAILURE_DIAGNOSTIC_CODES.get(code)
-            if diagnostic_code is not None:
-                self._emit("setup", diagnostic_code, "failed")
+            # Only fixed identifiers cross the diagnostic boundary. In particular,
+            # never record exception text, runtime output, paths, or user content.
+            phase_codes = {
+                "approved": "MANAGED_SETUP_FAILED_DURING_APPROVAL",
+                "downloading": "MANAGED_SETUP_FAILED_DURING_DOWNLOAD",
+                "verifying": "MANAGED_SETUP_FAILED_DURING_VERIFICATION",
+                "extracting": "MANAGED_SETUP_FAILED_DURING_EXTRACTION",
+                "starting": "MANAGED_SETUP_FAILED_DURING_ENGINE_START",
+                "model-download": "MANAGED_SETUP_FAILED_DURING_MODEL_DOWNLOAD",
+                "validating": "MANAGED_SETUP_FAILED_DURING_LOCAL_TEST",
+                "complete": "MANAGED_SETUP_FAILED_DURING_COMPLETION",
+            }
+            self._emit("setup", phase_codes.get(failed_phase, "MANAGED_SETUP_FAILED_DURING_PREPARATION"), "failed")
+            diagnostic_code = SETUP_FAILURE_DIAGNOSTIC_CODES.get(code, "MANAGED_SETUP_OTHER_FAILURE")
+            self._emit("setup", diagnostic_code, "failed")
             self._emit("setup", "MANAGED_SETUP_FAILED", "failed")
             if active_component is not None:
                 self._set_component(
