@@ -997,6 +997,10 @@ function humanError(error) {
     "duplicate-context-image-name": "Remove the duplicate screenshot filename.",
     "managed-components-removal-confirmation-required": "Confirm removal before deleting managed components.",
     "setup-already-running": "Wait for setup to finish or cancel it before removing components.",
+    "managed-operation-in-progress": "Another local setup, update, or cleanup is still running. Wait for it to finish, then try again.",
+    "managed-session-closing": "Haven 42 is closing. Reopen the application before starting another operation.",
+    "runtime-update-amd-artifact-required": "The matching official AMD acceleration download could not be verified. Your current engine was kept unchanged.",
+    "provider-session-changed": "The AI server connection changed while this request was running. Refresh the model list on your current connection.",
     "model-download-failed": "The model download was interrupted. Check your internet connection, then retry. Haven 42 will keep verified files and request permission before continuing.",
     "managed-provider-request-failed": "The local AI engine stopped responding. Try again. Haven 42 will keep verified files and request permission before continuing.",
     "managed-provider-start-timeout": "The local AI engine did not start within 2 minutes. Your downloaded files were kept. Use View troubleshooting logs for more details.",
@@ -1020,6 +1024,14 @@ function humanError(error) {
     "managed-model-status-response-invalid": "The local AI engine returned an unexpected model status after its private test.",
     "managed-inference-validation-failed": "The model downloaded, but it did not complete Haven 42's private test correctly.",
     "managed-model-not-loaded": "The private test finished, but the selected model was no longer loaded.",
+    "managed-model-revision-changed": "The model revision changed while Haven 42 was preparing or checking it. Review setup again; downloaded files were kept.",
+    "managed-model-revision-too-large": "This model revision is larger than the memory budget for the recommended setup. Choose a smaller model; Haven 42 did not approve it for this hardware profile.",
+    "model-metadata-unavailable": "Haven 42 could not check the model's current download size. Check your internet connection and retry; existing files were kept.",
+    "managed-model-runtime-update-required": "This model revision requires a newer Ollama engine than managed setup provides. No new model download was started. Use a compatible model or connect an approved newer Ollama installation; existing files were kept.",
+    "model-runtime-compatibility-unknown": "Haven 42 could not interpret this model revision's engine requirement. No new model download was started. Save a support report; existing files were kept.",
+    "managed-runtime-selection-unavailable": "The selected Ollama update is missing from this application folder. Use Software updates to restore the retained version or reinstall the official update. Existing models were kept.",
+    "invalid-managed-model-record": "The local AI engine returned an invalid model identity. Existing files were kept; save a support report for troubleshooting.",
+    "model-manifest-digest-mismatch": "The download finished, but the local AI engine did not report the selected model. Existing files were kept; save a support report for troubleshooting.",
     "managed-accelerator-not-active": "The private test did not use the required graphics hardware, so Haven 42 stopped safely.",
     "insufficient-managed-storage": "There is not enough free space in this Haven 42 folder to complete local setup.",
     "component-integrity-mismatch": "A downloaded component did not pass its safety check. Haven 42 did not use it.",
@@ -2388,7 +2400,10 @@ function renderAlphaSetupProgress(status) {
         : "Waiting for download progress from the local AI engine…";
     } else if (item.kind === "model" && ["failed", "cancelled"].includes(item.state) && item.downloadedBytes > 0) {
       liveProgress.textContent = item.downloadedBytes === item.sizeBytes
-        ? "Model download complete. The local test stopped, and the downloaded model was kept for troubleshooting and retry."
+        ? (status.error?.startsWith("managed-inference-") || status.error?.startsWith("managed-model-status-")
+          || ["managed-model-not-loaded", "managed-provider-exited-during-validation", "managed-accelerator-not-active"].includes(status.error))
+          ? "Model download complete. The local test stopped, and the downloaded model was kept for troubleshooting and retry."
+          : "Model download complete. Setup stopped while checking the model; downloaded files were kept for troubleshooting and retry."
         : `Download stopped after ${formatSetupBytes(item.downloadedBytes)}. Existing local download data was kept so Haven 42 can retry safely.`;
     } else {
       liveProgress.classList.add("hidden");
@@ -2450,6 +2465,7 @@ function updateManagedSetupAvailability(status) {
     "managed-inference-response-invalid", "managed-inference-validation-failed",
     "managed-model-status-request-failed", "managed-model-status-request-rejected",
     "managed-model-status-response-invalid", "managed-model-not-loaded",
+    "managed-model-revision-changed",
     "managed-accelerator-not-active",
   ]);
   const failedValidation = status.phase === "failed" && validationErrors.has(status.error);
@@ -3081,7 +3097,10 @@ async function retryManagedAlphaSetup(button, progress) {
 
 function validateManagedProviderResume(managed) {
   const platformTrustVerified = state.platformFamily === "linux"
-    ? managed.managedResume?.registeredDigestVerified === true
+    ? (managed.managedResume?.registeredDigestVerified === true
+      || (managed.managedResume?.modelDigestVerified === true
+        && managed.managedResume?.catalogDigestMatched === false
+        && /^[a-f0-9]{64}$/.test(managed.managedResume?.modelDigest || "")))
       && managed.managedResume?.publisherVerified === false
     : managed.managedResume?.publisherVerified === true;
   if (
@@ -3629,7 +3648,9 @@ function renderModelSelect() {
   const automatic = document.createElement("option");
   automatic.value = "automatic";
   automatic.textContent = recommendation?.automatic
-    ? `Automatic — ${recommendation.model} (Recommended${recommendation.status === "hardware-recommended" ? " for this computer" : ""})`
+    ? recommendation.status === "candidate-only"
+      ? `Automatic — ${recommendation.model} (Local test passed; revision not certified)`
+      : `Automatic — ${recommendation.model} (Recommended${recommendation.status === "hardware-recommended" ? " for this computer" : ""})`
     : "Automatic — no validated model installed";
   automatic.disabled = !recommendation?.automatic;
   select.append(automatic);
@@ -6697,7 +6718,8 @@ function refreshSoftwareUpdateChoice() {
     updateButton.dataset.target = "latest-official";
     updateButton.textContent = `Review and install Ollama ${component.latestStableVersion}`;
     updateButton.disabled = (
-      runtimeStatus.activeVersion === component.latestStableVersion
+      (runtimeStatus.activeVersion === component.latestStableVersion
+       && runtimeStatus.activeSha256 === component.sha256)
       || (!component.newerOfficialVersionAvailable && !component.managedVersionIsLatest)
     );
   } else {
@@ -6711,6 +6733,19 @@ function refreshSoftwareUpdateChoice() {
 }
 
 byId("software-update-preference").addEventListener("change", refreshSoftwareUpdateChoice);
+
+function softwareUpdateSummary(component) {
+  if (component.newerOfficialVersionAvailable) {
+    return `Ollama ${component.latestStableVersion} is the newest official stable release. Haven 42 has certified ${component.managedVersion}. You may install the newer release after reviewing the compatibility warning; the certified version remains available for rollback.`;
+  }
+  if (component.managedVersionIsLatest && component.certificationStatus === "certified") {
+    return `Ollama ${component.managedVersion} is both the newest official stable release and the latest version certified by Haven 42.`;
+  }
+  if (component.managedVersionIsLatest) {
+    return `Ollama ${component.latestStableVersion} is the newest official stable version, but its current download differs from the artifact tested by Haven 42. Review the compatibility warning before installing it.`;
+  }
+  return `Haven 42 has certified Ollama ${component.managedVersion}, which is newer than the official stable release currently reported. Haven 42 will not offer an automatic downgrade.`;
+}
 
 byId("check-software-updates").addEventListener("click", async () => {
   const button = byId("check-software-updates");
@@ -6733,13 +6768,7 @@ byId("check-software-updates").addEventListener("click", async () => {
     releaseLink.textContent = `View the official Ollama ${component.latestStableVersion} release page`;
     releaseLink.classList.remove("hidden");
     byId("update-status").textContent = `Checked · Ollama ${component.latestStableVersion}`;
-    if (component.newerOfficialVersionAvailable) {
-      result.textContent = `Ollama ${component.latestStableVersion} is the newest official stable release. Haven 42 has certified ${component.managedVersion}. You may install the newer release after reviewing the compatibility warning; the certified version remains available for rollback.`;
-    } else if (component.managedVersionIsLatest) {
-      result.textContent = `Ollama ${component.managedVersion} is both the newest official stable release and the latest version certified by Haven 42.`;
-    } else {
-      result.textContent = `Haven 42 has certified Ollama ${component.managedVersion}, which is newer than the official stable release currently reported. Haven 42 will not offer an automatic downgrade.`;
-    }
+    result.textContent = softwareUpdateSummary(component);
     if (runtimeStatus.activeCertificationStatus === "official-unverified") {
       result.textContent += ` This computer is currently using unverified Ollama ${runtimeStatus.activeVersion}.`;
     }

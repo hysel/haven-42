@@ -1076,6 +1076,24 @@ try {
       || !failedValidationPresentation.componentProgress.includes('Model download complete')
       || !failedValidationPresentation.troubleshootingVisible
     ) throw new Error(`setup-failed-validation:${JSON.stringify(failedValidationPresentation)}`);
+    const candidateLabel = await cdp.evaluate(`(() => {
+      const previous = {recommendations: state.recommendations, selections: state.modelSelections, capabilityId: state.capabilityId};
+      try {
+        state.capabilityId = 'general.chat';
+        state.recommendations = {...state.recommendations, 'general.chat': {model: 'new-revision:small', automatic: true, status: 'candidate-only'}};
+        state.modelSelections = {...state.modelSelections, 'general.chat': {mode: 'automatic', model: null}};
+        renderModelSelect();
+        return document.querySelector('#model option[value="automatic"]').textContent;
+      } finally {
+        state.recommendations = previous.recommendations;
+        state.modelSelections = previous.selections;
+        state.capabilityId = previous.capabilityId;
+        renderModelSelect();
+      }
+    })()`);
+    if (!candidateLabel.includes('Local test passed; revision not certified') || candidateLabel.includes('Recommended')) {
+      throw new Error('updated-model-must-not-inherit-certification:' + candidateLabel);
+    }
     const failedSetupExecution = await cdp.evaluate(`(async () => {
       const originalApi = api;
       const originalRefresh = refreshAlphaSetupProgress;
@@ -1088,7 +1106,9 @@ try {
       consent.checked = true;
       try {
         api = async (path) => {
-          calls.push(path);
+          // Background diagnostics refreshes are harmless and may interleave.
+          // Track every other call so an unexpected connect still fails.
+          if (path !== '/api/alpha/diagnostics') calls.push(path);
           if (path === '/api/alpha/setup-approve') return {approvalToken: 'fixture'};
           if (path === '/api/alpha/setup-execute') return {};
           if (path === '/api/alpha/diagnostics') return originalApi(path);
@@ -1111,7 +1131,7 @@ try {
         await refreshAlphaSetupProgress();
       }
     })()`);
-    if (failedSetupExecution.calls.join(',') !== '/api/alpha/setup-approve,/api/alpha/setup-execute,/api/alpha/diagnostics'
+    if (failedSetupExecution.calls.join(',') !== '/api/alpha/setup-approve,/api/alpha/setup-execute'
       || failedSetupExecution.connected !== failedSetupExecution.before.connected
       || failedSetupExecution.model !== failedSetupExecution.before.model
       || failedSetupExecution.operationActive || failedSetupExecution.consent
@@ -1659,6 +1679,36 @@ try {
       || softwareUpdateReview.latestText !== 'Review and install Ollama 0.32.15'
       || !softwareUpdateReview.certifiedDisabledAgain
     ) throw new Error(`software-update-review:${JSON.stringify(softwareUpdateReview)}`);
+    const republishedPolicy = await cdp.evaluate(`(() => {
+      const previous = checkedSoftwareUpdate;
+      const preference = document.querySelector('#software-update-preference');
+      const oldPreference = preference.value;
+      try {
+        checkedSoftwareUpdate = {
+          component: {...previous.component, latestStableVersion: '0.32.14',
+            newerOfficialVersionAvailable: false, managedVersionIsLatest: true,
+            certificationStatus: 'official-unverified', sha256: 'a'.repeat(64)},
+          runtimeStatus: {...previous.runtimeStatus, activeVersion: '0.32.14', activeSha256: 'b'.repeat(64)}
+        };
+        preference.value = 'latest';
+        refreshSoftwareUpdateChoice();
+        const changedArtifactEnabled = !document.querySelector('#use-software-update').disabled;
+        const summary = softwareUpdateSummary(checkedSoftwareUpdate.component);
+        checkedSoftwareUpdate.runtimeStatus.activeSha256 = 'a'.repeat(64);
+        refreshSoftwareUpdateChoice();
+        return {changedArtifactEnabled, identicalArtifactDisabled: document.querySelector('#use-software-update').disabled, summary};
+      } finally {
+        checkedSoftwareUpdate = previous;
+        preference.value = oldPreference;
+        refreshSoftwareUpdateChoice();
+      }
+    })()`);
+    if (!republishedPolicy.changedArtifactEnabled || !republishedPolicy.identicalArtifactDisabled
+      || !republishedPolicy.summary.includes('differs from the artifact tested')
+      || republishedPolicy.summary.includes('latest version certified')) {
+      throw new Error('republished-runtime-artifact-policy:' + JSON.stringify(republishedPolicy));
+    }
+    checks += 4;
     await cdp.evaluate(`(() => {
       const preference = document.querySelector('#software-update-preference');
       preference.value = 'latest';

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MAX_RESPONSE_BYTES = 512 * 1024
 OFFICIAL_RELEASE_API = "https://api.github.com/repos/ollama/ollama/releases/latest"
 VERSION = re.compile(r"^v?([0-9]+)\.([0-9]+)\.([0-9]+)$")
@@ -86,12 +86,13 @@ def _read_official_release() -> dict[str, Any]:
     return value
 
 
-def _managed_component() -> dict[str, Any]:
+def _managed_component(artifact_name: str | None = None) -> dict[str, Any]:
     name = "linux-alpha-component-registry.json" if sys.platform.startswith("linux") else "windows-alpha-component-registry.json"
     try:
         registry = json.loads((ROOT / "config" / name).read_text(encoding="utf-8"))
-        component = registry["components"][0]
-    except (OSError, KeyError, IndexError, TypeError, json.JSONDecodeError) as error:
+        component = (registry["components"][0] if artifact_name is None else
+                     next(item for item in registry["components"] if item.get("artifactName") == artifact_name))
+    except (OSError, KeyError, IndexError, TypeError, StopIteration, json.JSONDecodeError) as error:
         raise SoftwareUpdateError("managed-software-registry-invalid") from error
     return component
 
@@ -109,10 +110,14 @@ def _asset_name() -> str:
 
 def check_for_updates(
     release_provider: Callable[[], dict[str, Any]] = _read_official_release,
+    *, artifact_name: str | None = None,
 ) -> dict[str, Any]:
     """Return sanitized release information after an explicit user action."""
     release = release_provider()
-    managed = _managed_component()
+    if artifact_name not in {None, "ollama-windows-amd64-rocm.zip"}:
+        raise SoftwareUpdateError("software-update-asset-invalid")
+    managed = _managed_component(artifact_name)
+    wanted_name = artifact_name or _asset_name()
     tag = release.get("tag_name")
     latest_tuple = _version(tag)
     managed_tuple = _version(managed.get("version"))
@@ -124,7 +129,7 @@ def check_for_updates(
     assets = release.get("assets")
     if not isinstance(assets, list):
         raise SoftwareUpdateError("software-update-assets-invalid")
-    wanted = [item for item in assets if isinstance(item, dict) and item.get("name") == _asset_name()]
+    wanted = [item for item in assets if isinstance(item, dict) and item.get("name") == wanted_name]
     if len(wanted) != 1:
         raise SoftwareUpdateError("software-update-asset-missing")
     asset = wanted[0]
@@ -136,15 +141,16 @@ def check_for_updates(
     expected_prefix = f"/ollama/ollama/releases/download/v{'.'.join(map(str, latest_tuple))}/"
     if (
         parsed.scheme != "https" or parsed.hostname != "github.com"
-        or parsed.path != expected_prefix + _asset_name()
+        or parsed.path != expected_prefix + wanted_name
         or parsed.query or parsed.fragment or parsed.username or parsed.password
         or parsed.port not in {None, 443}
-        or not isinstance(asset.get("size"), int) or not 1 <= asset["size"] <= 4 * 1024**3
+        or type(asset.get("size")) is not int or not 1 <= asset["size"] <= 4 * 1024**3
     ):
         raise SoftwareUpdateError("software-update-asset-invalid")
     latest = ".".join(map(str, latest_tuple))
     managed_version = ".".join(map(str, managed_tuple))
-    return {
+    certified_artifact = latest_tuple == managed_tuple and digest[7:] == managed["sha256"] and asset["size"] == managed["byteLength"]
+    result = {
         "schemaVersion": 1,
         "kind": "haven42-managed-software-update-check",
         "checkedBecauseUserRequested": True,
@@ -158,15 +164,25 @@ def check_for_updates(
             "latestStableVersion": latest,
             "newerOfficialVersionAvailable": latest_tuple > managed_tuple,
             "managedVersionIsLatest": latest_tuple == managed_tuple,
-            "availableForManagedSetup": latest_tuple == managed_tuple,
-            "certificationStatus": "certified" if latest_tuple == managed_tuple else "official-unverified",
+            "availableForManagedSetup": latest_tuple >= managed_tuple,
+            "certificationStatus": "certified" if certified_artifact else "official-unverified",
             "releaseUrl": expected_release_url,
             "downloadUrl": download,
-            "artifactName": _asset_name(),
+            "artifactName": wanted_name,
             "downloadBytes": asset["size"],
             "sha256": digest[7:],
         }],
     }
+    if artifact_name is None and not sys.platform.startswith("linux"):
+        if any(isinstance(item, dict) and item.get("name") == "ollama-windows-amd64-rocm.zip" for item in assets):
+            try:
+                result["components"][0]["additionalArtifacts"] = check_for_updates(
+                    lambda: release, artifact_name="ollama-windows-amd64-rocm.zip")["components"]
+            except SoftwareUpdateError:
+                # An unverifiable optional AMD package must not block CPU/CUDA
+                # users. ROCm update preparation explicitly requires its match.
+                pass
+    return result
 
 
 def download_official_asset(
@@ -183,13 +199,14 @@ def download_official_asset(
         "downloadUrl", "artifactName", "downloadBytes", "sha256",
     }
     if (
-        not isinstance(component, dict) or set(component) != required
+        not isinstance(component, dict) or set(component) not in (required, required | {"additionalArtifacts"})
         or component.get("id") != "ollama-runtime"
         or component.get("certificationStatus") not in {"certified", "official-unverified"}
         or not VERSION.fullmatch(str(component.get("latestStableVersion", "")))
         or not HEX64.fullmatch(str(component.get("sha256", "")))
         or type(component.get("downloadBytes")) is not int
         or not 1 <= component["downloadBytes"] <= 4 * 1024**3
+        or component.get("artifactName") not in {_asset_name(), "ollama-windows-amd64-rocm.zip"}
     ):
         raise SoftwareUpdateError("software-update-component-invalid")
     parsed = urllib.parse.urlsplit(str(component.get("downloadUrl", "")))

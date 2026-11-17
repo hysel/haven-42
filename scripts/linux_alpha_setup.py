@@ -26,6 +26,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from http_transport import open_http
+from managed_lifecycle import ManagedLifecycle, lifecycle_operation
+from managed_model_revision import installed_revision, receipt_digest, valid_revision_receipt, revision_metadata, DownloadProgress
 from typing import Any, Callable
 
 from linux_alpha import load_catalog, load_contract, load_registry
@@ -169,7 +171,7 @@ def _runtime_records(runtime: Path) -> list[dict[str, Any]]:
 
 
 def _integrity_path(root: Path, version: str) -> Path:
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version):
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}(?:-[0-9a-f]{16})?", version):
         raise SetupError("invalid-runtime-version")
     return root / f"runtime-integrity-{version}.json"
 
@@ -223,7 +225,7 @@ def _atomic_json(target: Path, value: dict[str, Any], maximum: int = 4096) -> No
 def _journal(root: Path, transaction: dict[str, Any]) -> None:
     required = {"schemaVersion", "transactionId", "planId", "version", "phase", "componentIds", "modelId"}
     if (
-        set(transaction) != required
+        not valid_revision_receipt(transaction, required)
         or transaction.get("schemaVersion") != 1
         or transaction.get("phase") not in {"approved", "downloading", "verifying", "extracting", "validating", "complete", "failed"}
         or any(not isinstance(transaction.get(key), str) or len(transaction[key]) > 128 for key in ("transactionId", "planId", "version", "phase", "modelId"))
@@ -413,21 +415,26 @@ def _provider_json(path: str, body: dict[str, Any] | None = None, timeout: int =
 
 
 def _model_record(model: dict[str, Any]) -> bool:
-    records = _provider_json("/api/tags").get("models")
-    if not isinstance(records, list):
-        raise SetupError("invalid-managed-provider-response")
-    matches = [item for item in records if isinstance(item, dict) and item.get("name") == model["name"]]
-    if not matches:
-        return False
-    if len(matches) != 1:
-        raise SetupError("model-manifest-digest-mismatch")
-    digest = str(matches[0].get("digest", "")).removeprefix("sha256:")
-    if not HEX64.fullmatch(digest) or digest != model["manifestDigest"]:
-        raise SetupError("model-manifest-digest-mismatch")
-    return True
+    return _observed_model_revision(model) is not None
 
 
-def _pull_model(model: dict[str, Any], cancel: threading.Event, progress: Callable[[int, int], None]) -> None:
+def _observed_model_revision(model: dict[str, Any]) -> dict[str, Any] | None:
+    if model not in load_catalog()["models"]:
+        raise SetupError("unregistered-model")
+    try:
+        return installed_revision(model, _provider_json("/api/tags").get("models"))
+    except ValueError as error:
+        raise SetupError(str(error)) from error
+
+
+def _pull_model(model: dict[str, Any], cancel: threading.Event, progress: Callable[[int, int], None], *, free_storage_bytes: int | None = None, runtime_version: str | None = None) -> None:
+    try:
+        download_bytes = revision_metadata(model, runtime_version or load_registry()["components"][0]["version"])["downloadBytes"]
+    except ValueError as error:
+        raise SetupError(str(error)) from error
+    if free_storage_bytes is not None and download_bytes + 256 * 1024 ** 2 > free_storage_bytes:
+        raise SetupError("insufficient-managed-storage")
+    progress(0, download_bytes)
     request = urllib.request.Request(
         MANAGED_OLLAMA_URL + "/api/pull",
         data=json.dumps({"model": model["name"], "stream": True}).encode("utf-8"),
@@ -435,7 +442,7 @@ def _pull_model(model: dict[str, Any], cancel: threading.Event, progress: Callab
         method="POST",
     )
     final: dict[str, Any] | None = None
-    layers: dict[str, int] = {}
+    layers = DownloadProgress(download_bytes)
     total_response = 0
     try:
         with open_http(request, timeout=MODEL_PULL_SOCKET_TIMEOUT_SECONDS) as response:
@@ -451,15 +458,12 @@ def _pull_model(model: dict[str, Any], cancel: threading.Event, progress: Callab
                 current = json.loads(raw.decode("utf-8"))
                 if not isinstance(current, dict) or current.get("error"):
                     raise SetupError("model-download-failed")
-                completed, expected, digest = current.get("completed"), current.get("total"), current.get("digest")
-                if (
-                    isinstance(completed, int) and not isinstance(completed, bool)
-                    and isinstance(expected, int) and not isinstance(expected, bool)
-                    and 0 <= completed <= expected <= model["modelBytes"]
-                    and isinstance(digest, str) and re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", digest)
-                ):
-                    layers[digest] = max(layers.get(digest, 0), completed)
-                    progress(min(sum(layers.values()), model["modelBytes"]), model["modelBytes"])
+                try:
+                    aggregate = layers.observe(current)
+                except ValueError as error:
+                    raise SetupError(str(error)) from error
+                if aggregate is not None:
+                    progress(aggregate, download_bytes)
                 final = current
     except SetupError:
         raise
@@ -618,6 +622,7 @@ class SetupCoordinator:
 
     def __init__(self, session_id: str, state_root: Path | None = None, event_sink: Callable[[str, str, str], bool] | None = None) -> None:
         self.approvals = _ApprovalStore(session_id)
+        self.lifecycle = ManagedLifecycle()
         self.root = state_root or default_state_root()
         self.process = _OwnedProcess()
         self.lock = threading.Lock()
@@ -655,6 +660,8 @@ class SetupCoordinator:
             if prior and completed >= prior[0] and now - prior[1] >= 0.05:
                 speed = int((completed - prior[0]) / (now - prior[1]))
             self.download_samples[identifier] = (completed, now)
+            if item["kind"] == "model":
+                item["sizeBytes"] = total
             item.update(downloadedBytes=min(completed, item["sizeBytes"]), bytesPerSecond=max(0, speed))
             item["etaSeconds"] = (item["sizeBytes"] - item["downloadedBytes"] + speed - 1) // speed if speed > 0 else None
 
@@ -664,8 +671,8 @@ class SetupCoordinator:
             return set()
         root = _owned_root(self.root, create=False)
         component = load_registry()["components"][0]
-        from managed_runtime_update import read_runtime_selection
-        version = read_runtime_selection(root, component)["version"]
+        from managed_runtime_update import read_runtime_selection, runtime_key
+        version = runtime_key(read_runtime_selection(root, component))
         present = set()
         if (root / "runtime" / version).is_dir() and _integrity_path(root, version).is_file():
             present.update(plan["components"])
@@ -673,6 +680,7 @@ class SetupCoordinator:
             present.add(plan["modelId"])
         return present
 
+    @lifecycle_operation(SetupError)
     def register_plan(self, plan: dict[str, Any]) -> dict[str, Any]:
         if self.thread is not None and self.thread.is_alive():
             raise SetupError("setup-already-running")
@@ -702,8 +710,7 @@ class SetupCoordinator:
             raise SetupError("setup-plan-required" if plan is None else "setup-already-running")
         self.approvals.consume(approval_token, plan)
         self.cancel_event.clear()
-        self.thread = threading.Thread(target=self._run, args=(dict(plan),), daemon=True)
-        self.thread.start()
+        self.thread = self.lifecycle.launch(SetupError, self._run, (dict(plan),))
 
     def status(self) -> dict[str, Any]:
         with self.lock:
@@ -742,6 +749,7 @@ class SetupCoordinator:
             registered_models = {item["id"] for item in load_catalog()["models"]}
             if (
                 not isinstance(value, dict) or value.get("schemaVersion") != 1
+                or not valid_revision_receipt(value, {"schemaVersion", "transactionId", "planId", "version", "phase", "componentIds", "modelId"})
                 or value.get("version") != load_contract()["version"] or value.get("phase") != "complete"
                 or value.get("componentIds") != ["ollama-linux-core"]
                 or value.get("modelId") not in registered_models
@@ -749,13 +757,15 @@ class SetupCoordinator:
                 or not SAFE_TOKEN.fullmatch(str(value.get("planId", "")))
             ):
                 return None
-            return {"version": value["version"], "componentIds": list(value["componentIds"]), "modelId": value["modelId"]}
+            model = next(item for item in load_catalog()["models"] if item["id"] == value["modelId"])
+            return {"version": value["version"], "componentIds": list(value["componentIds"]), "modelId": value["modelId"], "modelDigest": receipt_digest(value, model)}
         except (OSError, UnicodeError, json.JSONDecodeError, SetupError):
             return None
 
     def completed_setup_candidate(self) -> bool:
         return self.completed_setup_identity() is not None
 
+    @lifecycle_operation(SetupError)
     def resume_completed(self) -> dict[str, Any]:
         with self.lock:
             plan = self.plan
@@ -768,25 +778,34 @@ class SetupCoordinator:
         ):
             raise SetupError("managed-setup-not-complete")
         root = _owned_root(self.root, create=False)
-        version = load_registry()["components"][0]["version"]
-        runtime = root / "runtime" / version
-        _verify_integrity(root, version, runtime)
+        from managed_runtime_update import read_runtime_selection, runtime_key
+        runtime_selection = read_runtime_selection(root, load_registry()["components"][0])
+        version = runtime_selection["version"]
+        key = runtime_key(runtime_selection)
+        runtime = root / "runtime" / key
+        _verify_integrity(root, key, runtime)
         self.cancel_event.clear()
         if not self.process.is_running():
             self._start_runtime(root, runtime, plan["backendMode"])
             _wait_provider(version, self.process, self.cancel_event)
         model = next(item for item in load_catalog()["models"] if item["id"] == plan["modelId"])
-        if not _model_record(model):
+        revision = _observed_model_revision(model)
+        if revision is None or revision["manifestDigest"] != identity["modelDigest"]:
             self.process.stop()
-            raise SetupError("managed-model-not-present")
+            raise SetupError("managed-model-revision-changed")
         return {
             "resumed": True,
+            "runtimeVersion": version,
+            "runtimeCertificationStatus": runtime_selection["certificationStatus"],
             "modelId": model["id"],
+            "modelDigest": revision["manifestDigest"],
+            "catalogDigestMatched": revision["catalogDigestMatched"],
             "backendMode": plan["backendMode"],
             "downloadPerformed": False,
             "installationPerformed": False,
             "integrityVerified": True,
-            "registeredDigestVerified": True,
+            "registeredDigestVerified": revision["catalogDigestMatched"],
+            "modelDigestVerified": True,
             "publisherVerified": False,
             "receiptVerified": True,
         }
@@ -801,7 +820,7 @@ class SetupCoordinator:
         }
         if backend == "cpu":
             environment.update(OLLAMA_LLM_LIBRARY="cpu", CUDA_VISIBLE_DEVICES="-1")
-        self.process.start(runtime / "bin" / "ollama", environment, backend)
+        self.lifecycle.start_process(SetupError, self.process.start, runtime / "bin" / "ollama", environment, backend)
 
     def _run(self, plan: dict[str, Any]) -> None:
         staging: Path | None = None
@@ -812,13 +831,19 @@ class SetupCoordinator:
             component = load_registry()["components"][0]
             model = next(item for item in load_catalog()["models"] if item["id"] == plan["modelId"])
             root = _owned_root(self.root, create=True)
-            runtime = root / "runtime" / component["version"]
+            from managed_runtime_update import read_runtime_selection, runtime_key
+            selection = read_runtime_selection(root, component)
+            active_version = selection["version"]
+            integrity_key = runtime_key(selection)
+            runtime = root / "runtime" / integrity_key
             staging = root / "staging" / transaction
             archive = root / "downloads" / component["artifactName"]
             journal = {"schemaVersion": 1, "transactionId": transaction, "planId": plan["planId"], "version": plan["version"], "phase": "approved", "componentIds": list(plan["components"]), "modelId": plan["modelId"]}
             _journal(root, journal)
             self._set("approved", 1)
             if not runtime.exists():
+                if active_version != component["version"]:
+                    raise SetupError("managed-runtime-selection-unavailable")
                 if shutil.disk_usage(root).free < plan["requiredStorageBytes"]:
                     raise SetupError("insufficient-managed-storage")
                 if archive.exists() and (archive.is_symlink() or archive.stat().st_size != component["byteLength"] or _sha256(archive) != component["sha256"]):
@@ -842,19 +867,31 @@ class SetupCoordinator:
                 staging.replace(runtime)
                 _write_integrity(root, component["version"], runtime)
                 archive.unlink(missing_ok=True)
-            _verify_integrity(root, component["version"], runtime)
+            _verify_integrity(root, integrity_key, runtime)
             self._component(component["id"], "ready", 100)
             self._set("starting", 55)
             self._start_runtime(root, runtime, plan["backendMode"])
-            _wait_provider(component["version"], self.process, self.cancel_event)
+            _wait_provider(active_version, self.process, self.cancel_event)
             self._set("model-download", 65)
             if not _model_record(model):
                 self._component(model["id"], "downloading", 0)
-                _pull_model(model, self.cancel_event, lambda done, total: self._download_progress(model["id"], done, total))
+                _pull_model(model, self.cancel_event, lambda done, total: self._download_progress(model["id"], done, total), free_storage_bytes=shutil.disk_usage(root).free, runtime_version=active_version)
+            revision = _observed_model_revision(model)
+            if revision is None:
+                raise SetupError("model-manifest-digest-mismatch")
+            journal["modelDigest"] = revision["manifestDigest"]
+            with self.lock:
+                component = next(item for item in self.status_value["components"] if item["componentId"] == model["id"])
+                component["sizeBytes"] = revision.get("sizeBytes", model["modelBytes"])
+                component["downloadedBytes"] = component["sizeBytes"]
+            if not revision["catalogDigestMatched"]:
+                self._emit("setup", "MANAGED_MODEL_NEW_REVISION_OBSERVED", "observed")
             self._set("validating", 95)
             self._component(model["id"], "validating", 95)
             journal["phase"] = "validating"; _journal(root, journal)
             _validate_inference(model, plan["gpuAccelerationRequired"])
+            if _observed_model_revision(model) != revision:
+                raise SetupError("managed-model-revision-changed")
             self._component(model["id"], "complete", 100)
             journal["phase"] = "complete"; _journal(root, journal)
             # Publish completion only after its durable receipt is visible.
@@ -864,6 +901,17 @@ class SetupCoordinator:
             self._emit("setup", "MANAGED_SETUP_COMPLETED", "completed")
         except Exception as error:
             code = str(error) if isinstance(error, SetupError) else "setup-internal-failure"
+            revision_errors = {
+                "model-manifest-digest-mismatch": "MODEL_MANIFEST_VERIFICATION_FAILED",
+                "invalid-managed-model-record": "MODEL_RECORD_INVALID",
+                "managed-model-revision-changed": "MANAGED_MODEL_REVISION_CHANGED",
+                "managed-model-revision-too-large": "MANAGED_MODEL_REVISION_TOO_LARGE",
+                "model-metadata-unavailable": "MODEL_METADATA_UNAVAILABLE",
+                "managed-model-runtime-update-required": "MODEL_RUNTIME_UPDATE_REQUIRED",
+                "model-runtime-compatibility-unknown": "MODEL_RUNTIME_COMPATIBILITY_UNKNOWN",
+            }
+            if code in revision_errors:
+                self._emit("setup", revision_errors[code], "failed")
             self._emit("setup", "MANAGED_SETUP_FAILED", "failed")
             try:
                 self.process.stop()
@@ -886,13 +934,15 @@ class SetupCoordinator:
                     pass
 
     def cancel(self) -> None:
-        self.cancel_event.set()
-        self.process.stop(timeout_seconds=2)
+        self.lifecycle.cancel_setup(SetupError, self.cancel_event.set, lambda: self.process.stop(timeout_seconds=2))
 
     def close(self) -> bool:
-        self.cancel_event.set()
-        return self.process.stop()
+        return self.lifecycle.cancel_setup(SetupError, self.cancel_event.set, self.process.stop)
 
+    def shutdown(self) -> bool:
+        return self.lifecycle.close(self.cancel_event.set, self.process.stop)
+
+    @lifecycle_operation(SetupError)
     def remove_managed_components(self) -> dict[str, Any]:
         if self.thread is not None and self.thread.is_alive():
             raise SetupError("setup-already-running")

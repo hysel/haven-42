@@ -11,6 +11,9 @@ import tempfile
 import types
 import zipfile
 from diagnostic_logging import DiagnosticLogger
+import managed_model_revision as REVISIONS
+import hashlib
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -75,6 +78,81 @@ def main() -> int:
     }
     checks += 3
     base = {"accelerators": []}
+    updated_record = {"name": model["name"], "digest": "a" * 64, "size": model["modelBytes"]}
+    updated = REVISIONS.installed_revision(model, [updated_record])
+    assert updated["manifestDigest"] == "a" * 64 and updated["catalogDigestMatched"] is False
+    assert REVISIONS.receipt_digest({"modelDigest": "a" * 64}, model) == "a" * 64
+    assert REVISIONS.receipt_digest({}, model) == model["manifestDigest"]
+    for hostile in (
+        [{**updated_record, "digest": "invalid"}],
+        [updated_record, updated_record],
+        [{**updated_record, "size": True}],
+        [{**updated_record, "size": 1024 ** 4}],
+    ):
+        try:
+            REVISIONS.installed_revision(model, hostile)
+            raise AssertionError("unsafe revision accepted")
+        except ValueError:
+            pass
+    assert not REVISIONS.valid_revision_receipt({"modelDigest": "private"}, set())
+    manifest_bytes = json.dumps({"layers": [
+        {"digest": "sha256:" + "1" * 64, "size": model["modelBytes"]},
+        {"digest": "sha256:" + "2" * 64, "size": 300_000_000},
+    ]}).encode()
+    with mock.patch.object(REVISIONS, "open_http") as metadata_http:
+        metadata_http.return_value.__enter__.return_value.read.return_value = manifest_bytes
+        assert REVISIONS.revision_metadata(model)["downloadBytes"] == model["modelBytes"] + 300_000_000
+        request = metadata_http.call_args.args[0]
+        assert request.full_url == "https://registry.ollama.ai/v2/library/" + model["name"].replace(":", "/manifests/")
+        assert request.data is None
+        metadata_http.return_value.__enter__.return_value.read.return_value = b'{"layers": []}'
+        try:
+            REVISIONS.revision_metadata(model)
+            raise AssertionError("invalid metadata accepted")
+        except ValueError as error:
+            assert str(error) == "invalid-managed-model-record"
+    checks += 12
+    config_bytes = json.dumps({"requires": "0.36.0"}).encode()
+    metadata = json.dumps({"layers": [{"digest": "sha256:" + "1" * 64, "size": 1024}],
+                           "config": {"digest": "sha256:" + hashlib.sha256(config_bytes).hexdigest(), "size": len(config_bytes)}}).encode()
+    with (
+        mock.patch.object(REVISIONS, "open_http") as metadata_http,
+        mock.patch.object(REVISIONS, "_read_config_blob", return_value=config_bytes) as config_read,
+    ):
+        metadata_http.return_value.__enter__.return_value.read.return_value = metadata
+        try:
+            REVISIONS.revision_metadata(model, "0.32.14")
+            raise AssertionError("new runtime requirement ignored")
+        except ValueError as error:
+            assert str(error) == "managed-model-runtime-update-required"
+        assert REVISIONS.revision_metadata(model, "0.36.0")["downloadBytes"] == 1024 + len(config_bytes)
+        config_read.return_value = b"corrupted"
+        try:
+            REVISIONS.revision_metadata(model, "0.36.0")
+            raise AssertionError("corrupted config accepted")
+        except ValueError as error:
+            assert str(error) == "invalid-managed-model-record"
+    for address in ("http://registry.ollama.ai/x", "https://127.0.0.1/x", "https://localhost/x",
+                    "https://registry.ollama.ai:bad/x", "https://user@registry.ollama.ai/x",
+                    "https://" + "a" * 32 + ".r2.cloudflarestorage.com.evil.invalid/x"):
+        try:
+            REVISIONS._ConfigRedirect().redirect_request(urllib.request.Request("https://registry.ollama.ai/x"), None, 302, "Found", {}, address)
+            raise AssertionError("unsafe config redirect accepted")
+        except ValueError as error:
+            assert str(error) == "model-metadata-unavailable"
+    allowed = REVISIONS._ConfigRedirect().redirect_request(urllib.request.Request("https://registry.ollama.ai/x"), None, 302, "Found", {}, "https://" + "a" * 32 + ".r2.cloudflarestorage.com/config")
+    assert allowed.full_url.endswith("/config")
+    checks += 10
+    progress_tracker = REVISIONS.DownloadProgress(300)
+    assert progress_tracker.observe({"digest": "sha256:" + "1" * 64, "completed": 50, "total": 100}) == 50
+    assert progress_tracker.observe({"digest": "1" * 64, "completed": 25, "total": 100}) == 50
+    assert progress_tracker.observe({"digest": "2" * 64, "completed": 100, "total": 200}) == 150
+    try:
+        progress_tracker.observe({"digest": "3" * 64, "completed": 0, "total": 1})
+        raise AssertionError("tag growth during pull accepted")
+    except ValueError as error:
+        assert str(error) == "managed-model-revision-changed"
+    checks += 4
     cpu = MODULE.build_plan(base, model)
     assert cpu["components"] == ["ollama-windows-core"]
     assert cpu["backendMode"] == "cpu" and cpu["gpuAccelerationRequired"] is False
@@ -236,6 +314,7 @@ def main() -> int:
                     mock.patch.object(MODULE, "verify_authenticode"),
                     mock.patch.object(MODULE, "wait_for_managed_provider"),
                     mock.patch.object(MODULE, "registered_model_present", return_value=True),
+                    mock.patch.object(MODULE, "observed_model_revision", return_value={"name": model["name"], "manifestDigest": model["manifestDigest"], "catalogDigestMatched": True}),
                     mock.patch.object(MODULE, "download_registered_component") as download,
                     mock.patch.object(MODULE, "pull_registered_model") as pull,
                     mock.patch.object(MODULE, "validate_managed_inference", side_effect=failure) as validate,
@@ -258,6 +337,55 @@ def main() -> int:
                     download.assert_not_called()
                     pull.assert_not_called()
                     checks += 11
+            (owned / f"{MODULE.RUNTIME_INTEGRITY_PREFIX}{runtime_version}.json").write_text("{}")
+            coordinator = MODULE.SetupCoordinator("u" * 16, state_root, logger.record)
+            coordinator.register_plan(cpu)
+            coordinator.process = mock.Mock()
+            coordinator.process.is_running.return_value = True
+            with (
+                mock.patch.object(MODULE, "verify_runtime_integrity"),
+                mock.patch.object(MODULE, "verify_authenticode"),
+                mock.patch.object(MODULE, "wait_for_managed_provider") as revision_wait,
+                mock.patch.object(MODULE, "registered_model_present", return_value=True),
+                mock.patch.object(MODULE, "observed_model_revision", return_value=updated) as observe,
+                mock.patch.object(MODULE, "pull_registered_model") as pull,
+                mock.patch.object(MODULE, "validate_managed_inference"),
+            ):
+                coordinator._run(cpu)
+                assert coordinator.status()["phase"] == "complete"
+                receipt = json.loads((owned / MODULE.JOURNAL_NAME).read_text())
+                assert receipt["modelDigest"] == "a" * 64
+                resumed = coordinator.resume_completed()
+                assert resumed["modelDigest"] == "a" * 64
+                assert resumed["catalogDigestMatched"] is False
+                observe.return_value = {**updated, "manifestDigest": "b" * 64}
+                rejected("managed-model-revision-changed", coordinator.resume_completed)
+                observe.side_effect = [updated, {**updated, "manifestDigest": "b" * 64}]
+                coordinator._run(cpu)
+                assert coordinator.status()["error"] == "managed-model-revision-changed"
+                assert json.loads((owned / MODULE.JOURNAL_NAME).read_text())["phase"] == "failed"
+                assert retained.read_bytes() == b"keep-this-model"
+                pull.assert_not_called()
+                latest = "0.40.16"
+                latest_key = latest + "-" + "d" * 16
+                latest_runtime = owned / "runtime" / latest_key
+                latest_runtime.mkdir()
+                (latest_runtime / "ollama.exe").write_bytes(b"signed-latest-runtime")
+                (owned / f"{MODULE.RUNTIME_INTEGRITY_PREFIX}{latest_key}.json").write_text("{}")
+                (owned / "active-runtime.json").write_text(json.dumps({
+                    "schemaVersion": 1, "version": latest, "certificationStatus": "official-unverified", "sha256": "c" * 64,
+                    "runtimeDirectory": latest_key,
+                }))
+                observe.side_effect = None
+                observe.return_value = updated
+                coordinator._run(cpu)
+                assert coordinator.status()["phase"] == "complete"
+                assert revision_wait.call_args.args[0] == latest
+                resumed_latest = coordinator.resume_completed()
+                assert resumed_latest["runtimeVersion"] == latest
+                assert resumed_latest["runtimeCertificationStatus"] == "official-unverified"
+                assert runtime.is_dir()
+                checks += 14
             report = logger.save_support_report()
             report_text = (logger.root / "Reports" / report["fileName"]).read_text()
             assert "MANAGED_SETUP_FAILED_DURING_LOCAL_TEST" in report_text
@@ -301,8 +429,10 @@ def main() -> int:
     ]
     original_urlopen = MODULE.open_http
     original_provider_json = MODULE._provider_json
+    original_metadata = MODULE.revision_metadata
     observed_progress = []
     try:
+        MODULE.revision_metadata = lambda item, _version: {"downloadBytes": item["modelBytes"]}
         MODULE.open_http = lambda *_args, **_kwargs: PullResponse(pull_records)
         MODULE._provider_json = lambda path, *_args, **_kwargs: {
             "models": [{"name": model["name"], "digest": model["manifestDigest"]}],
@@ -312,6 +442,7 @@ def main() -> int:
         )
         assert pulled["downloaded"] is True
         assert observed_progress == [
+            (0, model["modelBytes"]),
             (25, model["modelBytes"]),
             (100, model["modelBytes"]),
             (150, model["modelBytes"]),
@@ -320,6 +451,7 @@ def main() -> int:
     finally:
         MODULE.open_http = original_urlopen
         MODULE._provider_json = original_provider_json
+        MODULE.revision_metadata = original_metadata
 
     approvals = MODULE.ApprovalStore("a" * 16)
     # First-run/relaunch storage matrix: inspection is effect-free, and only an
@@ -453,6 +585,7 @@ def main() -> int:
             mock.patch.object(MODULE, "verify_authenticode") as verify_publisher,
             mock.patch.object(MODULE, "wait_for_managed_provider") as wait_provider,
             mock.patch.object(MODULE, "registered_model_present", return_value=True),
+            mock.patch.object(MODULE, "observed_model_revision", return_value={"name": model["name"], "manifestDigest": model["manifestDigest"], "catalogDigestMatched": True}),
         ):
             resumed = coordinator.resume_completed()
         assert resumed["receiptVerified"] is True
@@ -658,6 +791,7 @@ def main() -> int:
             mock.patch.object(MODULE, "verify_authenticode"),
             mock.patch.object(MODULE, "wait_for_managed_provider"),
             mock.patch.object(MODULE, "registered_model_present", return_value=False),
+            mock.patch.object(MODULE, "observed_model_revision", return_value={"name": model["name"], "manifestDigest": model["manifestDigest"], "catalogDigestMatched": True}),
             mock.patch.object(
                 MODULE, "download_registered_component",
                 side_effect=AssertionError("verified runtime must not be downloaded again"),
@@ -893,6 +1027,27 @@ def main() -> int:
             Path(directory).resolve() / "a.zip",
         )
     checks += 1
+    with tempfile.TemporaryDirectory(prefix="haven42-setup-concurrency-") as temporary:
+        coordinator = MODULE.SetupCoordinator("s" * 32, Path(temporary).resolve() / "Haven42-Data")
+        coordinator.register_plan(cpu)
+        first = coordinator.approve(cpu["planId"], cpu["effects"])
+        second = coordinator.approve(cpu["planId"], cpu["effects"])
+        entered, leave = MODULE.threading.Event(), MODULE.threading.Event()
+        def blocked(_plan):
+            entered.set()
+            leave.wait(5)
+        coordinator._run = blocked
+        try:
+            coordinator.start(first)
+            assert entered.wait(2)
+            rejected("managed-operation-in-progress", coordinator.start, second)
+            rejected("managed-operation-in-progress", coordinator.remove_managed_components)
+        finally:
+            leave.set()
+            coordinator._thread.join(5)
+        assert coordinator.shutdown()
+        rejected("managed-session-closing", coordinator.register_plan, cpu)
+    checks += 4
     print(f"Windows alpha setup hostile tests passed: {checks} checks.")
     return 0
 

@@ -2220,6 +2220,17 @@ def main() -> int:
         )
         assert set(managed_connection["modelOptions"][0]["capabilityStatus"].values()) == {"validated"}
         assert managed_connection["evidenceBoundary"]["hardwareFitMeasured"] is True
+        new_revision_connection = json.loads(json.dumps(managed_connection))
+        WEB.bind_managed_model_decisions(
+            new_revision_connection,
+            {"id": "qwen35-08b-q8", "name": "qwen3.5:0.8b", "manifestDigest": "b" * 64,
+             "catalogDigestMatched": False},
+            {"qwen3.5:0.8b": "b" * 64},
+        )
+        assert all(item["status"] == "candidate-only" and item["digest"] == "b" * 64
+                   and item["automatic"] is True and "-revision-" in item["evidenceId"]
+                   for item in new_revision_connection["recommendations"].values())
+        assert set(new_revision_connection["modelOptions"][0]["capabilityStatus"].values()) == {"candidate-only"}
         assert WEB.managed_model_is_evidenced(
             WEB.MANAGED_OLLAMA_URL,
             {"name": "qwen3.5:0.8b", "manifestDigest": "a" * 64},
@@ -3883,5 +3894,65 @@ def main() -> int:
     return 0
 
 
+def review_regressions():
+    from unittest.mock import Mock
+    import model_catalog_search as catalog
+    state = object.__new__(WEB.HavenState)
+    state.lock = threading.Lock()
+    state.base_url = "http://127.0.0.1:11435"
+    state.authentication = WEB.NO_PROVIDER_AUTHENTICATION
+    state.models = ()
+    state.model_digests = {}
+    state.model_sizes = {}
+    state.model_recommendations = {}
+    state.model_install_progress = {}
+    state.discovered_model_candidates = {}
+    state.diagnostics = Mock()
+    token = "a" * 32
+    state.pending_model_install_approvals = {token: {"expiresAt": time.monotonic() + 300, "model": "server-a:latest"}}
+    state.model_install_provider = Mock()
+    class SwitchConnection:
+        def __enter__(self): pass
+        def __exit__(self, *_args):
+            state.base_url = "http://127.0.0.1:11436"
+            state.models = ("server-b:latest",)
+            state.model_digests = {"server-b:latest": "b" * 64}
+    state.operation_lock = SwitchConnection()
+    state.alpha_setup = None
+    with patch.object(WEB, "_provider_json", return_value={"models": [{"name": "server-a:latest", "digest": "a" * 64}]}):
+        try:
+            state.execute_model_install(token)
+            raise AssertionError("stale download replaced the new connection inventory")
+        except WEB.WebRequestError as error:
+            assert error.code == "provider-session-changed"
+    assert state.models == ("server-b:latest",) and state.model_digests == {"server-b:latest": "b" * 64}
+    assert state.model_install_progress[token]["terminal"] is True
+
+    requests = []
+    def broad(path, _timeout, _query=None):
+        requests.append(path)
+        return "".join(f'<a href="/library/fixture{i}">model</a>' for i in range(256)) if path == "/search" else ""
+    with patch.object(catalog, "_fetch_catalog_html", side_effect=broad):
+        result = catalog.search_ollama_catalog("model")
+        assert result.incomplete and len(requests) <= 1 + catalog.MAX_TAG_REQUESTS
+        assert len(result) <= catalog.MAX_RESULTS
+    release = threading.Event()
+    def stalled(path, _timeout, _query=None):
+        if path == "/search":
+            return '<a href="/library/example">model</a>'
+        release.wait(2)
+        return ""
+    try:
+        with patch.object(catalog, "_fetch_catalog_html", side_effect=stalled), patch.object(catalog, "SEARCH_DEADLINE_SECONDS", 0.02):
+            start = time.monotonic()
+            result = catalog.search_ollama_catalog("model")
+            assert time.monotonic() - start < 1
+            assert result.incomplete and "example" in result
+    finally:
+        release.set()
+    print("Stale-provider download publication and bounded catalog search regressions passed.")
+
+
 if __name__ == "__main__":
+    review_regressions()
     raise SystemExit(main())

@@ -245,7 +245,8 @@ class DiagnosticLogger:
                     or not re.fullmatch(r"[a-f0-9]{16}", value["eventId"])
                     or not isinstance(value.get("timestamp"), str)
                     or not EVENT_TIMESTAMP.fullmatch(value["timestamp"])
-                    or value.get("appVersion") != self.app_version
+                    or not isinstance(value.get("appVersion"), str)
+                    or not re.fullmatch(r"[0-9A-Za-z.-]{1,40}", value["appVersion"])
                 ):
                     raise DiagnosticLogError("invalid-diagnostic-event-file")
                 events.append(value)
