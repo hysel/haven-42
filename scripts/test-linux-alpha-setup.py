@@ -189,8 +189,9 @@ def main() -> None:
             mock.patch.object(MODULE, "_journal", side_effect=record_journal),
             mock.patch.object(MODULE, "_verify_integrity"),
             mock.patch.object(MODULE, "_model_record", return_value=True),
+            mock.patch.object(MODULE, "_observed_model_revision", return_value={"name": MODULE.load_catalog()["models"][0]["name"], "manifestDigest": MODULE.load_catalog()["models"][0]["manifestDigest"], "catalogDigestMatched": True}),
             mock.patch.object(MODULE, "_validate_inference"),
-            mock.patch.object(MODULE, "_wait_provider"),
+            mock.patch.object(MODULE, "_wait_provider") as revision_wait,
             mock.patch.object(ordering, "_start_runtime"),
             mock.patch.object(ordering, "_set", side_effect=record_status),
         ):
@@ -199,6 +200,48 @@ def main() -> None:
             ("status", "complete")
         )
         checks += 1
+
+        model = MODULE.load_catalog()["models"][0]
+        changed = {"name": model["name"], "manifestDigest": "a" * 64, "catalogDigestMatched": False,
+                   "sizeBytes": model["modelBytes"]}
+        with (
+            mock.patch.object(MODULE, "_verify_integrity"),
+            mock.patch.object(MODULE, "_model_record", return_value=True),
+            mock.patch.object(MODULE, "_observed_model_revision", return_value=changed) as observe,
+            mock.patch.object(MODULE, "_validate_inference"),
+            mock.patch.object(MODULE, "_wait_provider") as revision_wait,
+            mock.patch.object(ordering, "_start_runtime"),
+            mock.patch.object(ordering.process, "is_running", return_value=True),
+        ):
+            ordering._run(dict(value))
+            assert ordering.status()["phase"] == "complete"
+            assert ordering.completed_setup_identity()["modelDigest"] == "a" * 64
+            resumed_changed = ordering.resume_completed()
+            assert resumed_changed["modelDigestVerified"] is True
+            assert resumed_changed["registeredDigestVerified"] is False
+            observe.return_value = {**changed, "manifestDigest": "b" * 64}
+            refused(ordering.resume_completed, "managed-model-revision-changed")
+            observe.side_effect = [changed, {**changed, "manifestDigest": "b" * 64}]
+            ordering._run(dict(value))
+            assert ordering.status()["error"] == "managed-model-revision-changed"
+            latest = "0.40.16"
+            latest_key = latest + "-" + "d" * 16
+            (ordering_root / "runtime" / latest_key).mkdir()
+            MODULE._integrity_path(ordering_root, latest_key).write_text("{}")
+            import json
+            (ordering_root / "active-runtime.json").write_text(json.dumps({
+                "schemaVersion": 1, "version": latest, "certificationStatus": "official-unverified", "sha256": "c" * 64,
+                "runtimeDirectory": latest_key,
+            }))
+            observe.side_effect = None
+            observe.return_value = changed
+            ordering._run(dict(value))
+            assert ordering.status()["phase"] == "complete"
+            assert revision_wait.call_args.args[0] == latest
+            resumed_latest = ordering.resume_completed()
+            assert resumed_latest["runtimeVersion"] == latest
+            assert resumed_latest["runtimeCertificationStatus"] == "official-unverified"
+            checks += 10
 
         receipt_root = MODULE._owned_root(base / "receipt", create=True)
         hostile_receipt = {
@@ -242,6 +285,7 @@ def main() -> None:
         with (
             mock.patch.object(MODULE, "_verify_integrity"),
             mock.patch.object(MODULE, "_model_record", return_value=True),
+            mock.patch.object(MODULE, "_observed_model_revision", return_value={"name": MODULE.load_catalog()["models"][0]["name"], "manifestDigest": MODULE.load_catalog()["models"][0]["manifestDigest"], "catalogDigestMatched": True}),
             mock.patch.object(receipt_coordinator.process, "is_running", return_value=True),
             mock.patch.object(receipt_coordinator, "_start_runtime") as start_runtime,
             mock.patch.object(MODULE, "_wait_provider") as wait_provider,
@@ -249,12 +293,17 @@ def main() -> None:
             resumed = receipt_coordinator.resume_completed()
         assert resumed == {
             "resumed": True,
+            "runtimeVersion": MODULE.load_registry()["components"][0]["version"],
+            "runtimeCertificationStatus": "certified",
             "modelId": value["modelId"],
             "backendMode": value["backendMode"],
+            "modelDigest": MODULE.load_catalog()["models"][0]["manifestDigest"],
+            "catalogDigestMatched": True,
             "downloadPerformed": False,
             "installationPerformed": False,
             "integrityVerified": True,
             "registeredDigestVerified": True,
+            "modelDigestVerified": True,
             "publisherVerified": False,
             "receiptVerified": True,
         }
@@ -289,7 +338,7 @@ def main() -> None:
     with mock.patch.object(MODULE, "_provider_json", return_value={"models": []}):
         assert MODULE._model_record(model) is False
     with mock.patch.object(MODULE, "_provider_json", return_value={"models": [{"name": model["name"], "digest": "0" * 64}]}):
-        refused(lambda: MODULE._model_record(model), "model-manifest-digest-mismatch")
+        refused(lambda: MODULE._model_record(model), "invalid-managed-model-record")
     checks += 2
 
     process = MODULE._OwnedProcess()
@@ -329,6 +378,28 @@ def main() -> None:
             lambda: process.start(executable, environment, "cpu"),
             "invalid-runtime-environment",
         )
+    checks += 4
+    with tempfile.TemporaryDirectory(prefix="haven42-linux-concurrency-") as temporary:
+        coordinator = MODULE.SetupCoordinator("s" * 32, Path(temporary).resolve() / "Haven42-Data")
+        candidate = plan()
+        coordinator.register_plan(candidate)
+        entered, leave = MODULE.threading.Event(), MODULE.threading.Event()
+        def blocked(_plan):
+            entered.set()
+            leave.wait(5)
+        coordinator._run = blocked
+        first = coordinator.approve(candidate["planId"], candidate["effects"])
+        second = coordinator.approve(candidate["planId"], candidate["effects"])
+        try:
+            coordinator.start(first)
+            assert entered.wait(2)
+            refused(lambda: coordinator.start(second), "setup-already-running")
+            refused(coordinator.remove_managed_components, "managed-operation-in-progress")
+        finally:
+            leave.set()
+            coordinator.thread.join(5)
+        assert coordinator.shutdown()
+        refused(lambda: coordinator.register_plan(candidate), "managed-session-closing")
     checks += 4
     print(f"Linux Alpha setup passed {checks} security and lifecycle checks.")
 

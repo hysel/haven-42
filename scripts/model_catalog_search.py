@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from html.parser import HTMLParser
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 import re
 import json
@@ -24,6 +24,8 @@ MAX_CATALOG_BYTES = 2 * 1024 * 1024
 MAX_QUERY_CHARACTERS = 64
 MAX_RESULTS = 200
 MAX_FAMILIES = 256
+MAX_TAG_REQUESTS = 16
+SEARCH_DEADLINE_SECONDS = 15
 MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:+-]{0,255}$")
 QUERY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._/:+-]{0,63}$")
 MACOS_SYSTEM_CA_BUNDLES = (Path("/etc/ssl/cert.pem"),)
@@ -309,6 +311,7 @@ def search_ollama_catalog(query: str, timeout_seconds: int = 10) -> list[str]:
     if timeout_seconds < 1 or timeout_seconds > 15:
         raise ModelCatalogSearchError("invalid-model-search-timeout")
     normalized_query = query.casefold()
+    deadline = time.monotonic() + SEARCH_DEADLINE_SECONDS
 
     # A tag-like query must be admitted by the official family tag page. The
     # general search page may echo an unknown tag in navigation markup, which
@@ -345,14 +348,17 @@ def search_ollama_catalog(query: str, timeout_seconds: int = 10) -> list[str]:
         (family for family in families if family.casefold() == family_query),
         None,
     )
-    selected_families = [exact_family] if exact_family else families
+    selected_families = [exact_family] if exact_family else families[:MAX_TAG_REQUESTS]
     sizes = dict(models.sizes)
     def family_variants(family: str) -> tuple[list[str], bool, dict[str, int]]:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return [family], True, {}
         encoded = urllib.parse.quote(family, safe="._+-/")
         tag_path = f"/{encoded}/tags" if "/" in family else f"/library/{encoded}/tags"
         try:
             variants = parse_ollama_search_html(
-                _fetch_catalog_html(tag_path, timeout_seconds), None,
+                _fetch_catalog_html(tag_path, min(timeout_seconds, remaining)), None,
             )
         except ModelCatalogSearchError:
             # The search page already established this family's existence.
@@ -364,12 +370,22 @@ def search_ollama_catalog(query: str, timeout_seconds: int = 10) -> list[str]:
         return [family, *(model for model in variants if model.startswith(family + ":"))], False, family_sizes
 
     # Keep requests bounded and preserve catalog order regardless of completion order.
-    incomplete = False
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for variants, failed, variant_sizes in pool.map(family_variants, selected_families):
+    incomplete = not exact_family and len(selected_families) < len(families)
+    pool = ThreadPoolExecutor(max_workers=4)
+    pending = [pool.submit(family_variants, family) for family in selected_families]
+    try:
+        done, _ = wait(pending, timeout=max(0, deadline - time.monotonic()))
+        for family, future in zip(selected_families, pending):
+            if future in done:
+                variants, failed, variant_sizes = future.result()
+            else:
+                variants, failed, variant_sizes = [family], True, {}
             incomplete = incomplete or failed
             sizes.update(variant_sizes)
             expanded.extend(model for model in variants if model not in expanded)
+    finally:
+        # Queued requests must not continue after the overall budget expires.
+        pool.shutdown(wait=False, cancel_futures=True)
     expanded.extend(
         model for model in models if model not in expanded
         and (not exact_family or model.startswith(exact_family + ":"))

@@ -106,7 +106,7 @@ def research_page(query: str, _limit: int, _citation_id: str, _destination: str)
 
 
 def software_updates() -> dict:
-    return {
+    result = {
         "schemaVersion": 1,
         "kind": "haven42-managed-software-update-check",
         "checkedBecauseUserRequested": True,
@@ -129,6 +129,13 @@ def software_updates() -> dict:
             "sha256": "5ae5bca5f0d297f5e35665e01db399a69a8eac3f8fad89cd9d2531fd495c9457",
         }],
     }
+    core = result["components"][0]
+    core["additionalArtifacts"] = [{**core,
+        "artifactName": "ollama-windows-amd64-rocm.zip", "downloadBytes": 245725475,
+        "sha256": "b" * 64,
+        "downloadUrl": "https://github.com/ollama/ollama/releases/download/v0.32.15/ollama-windows-amd64-rocm.zip",
+    }]
+    return result
 
 
 def readiness() -> dict:

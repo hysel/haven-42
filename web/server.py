@@ -7,6 +7,7 @@ text content stay in memory and are never written by this server.
 """
 
 from __future__ import annotations
+from contextlib import nullcontext
 
 import argparse
 import base64
@@ -1118,10 +1119,14 @@ def bind_managed_model_decisions(
     ):
         raise WebRequestError("managed-model-digest-mismatch", HTTPStatus.CONFLICT)
 
+    catalog_matched = (selected.get("catalogDigestMatched", True) is True
+                       and selected.get("runtimeCertificationStatus", "certified") == "certified")
     evidence_id = f"windows-alpha-{selected['id']}-managed-self-test"
+    if not catalog_matched:
+        evidence_id += f"-revision-{expected_digest[:12]}"
     for capability_id in CAPABILITY_PROMPTS:
         recommendations[capability_id] = {
-            "status": "validated",
+            "status": "validated" if catalog_matched else "candidate-only",
             "model": model,
             "digest": expected_digest,
             "evidenceId": evidence_id,
@@ -1129,7 +1134,7 @@ def bind_managed_model_decisions(
             "hardwareFit": "validated-on-this-device",
             "automatic": True,
         }
-        matching_options[0]["capabilityStatus"][capability_id] = "validated"
+        matching_options[0]["capabilityStatus"][capability_id] = "validated" if catalog_matched else "candidate-only"
     matching_options[0]["digestVerified"] = True
     connected["evidenceBoundary"].update({
         "recommendationBinding": "managed-receipt-model-digest-and-local-self-test",
@@ -1436,7 +1441,7 @@ class HavenState:
         self.active_model: tuple[str, str, int, ProviderAuthentication] | None = None
         self.idle_timer: threading.Timer | None = None
         self.lifecycle_generation = 0
-        self.operation_lock = threading.Lock()
+        self.operation_lock = threading.RLock()
         self.text_request_lock = threading.Lock()
         self.active_text_request_id: str | None = None
         self.active_text_cancel_event: threading.Event | None = None
@@ -1499,18 +1504,37 @@ class HavenState:
         self.runtime_updates = (
             ManagedRuntimeUpdateCoordinator(
                 self.csrf_token, self.alpha_setup, self._runtime_update_activated,
+                operation_lock=self.operation_lock,
             )
             if self.alpha_setup is not None else None
         )
         self.alpha_runtime_binding: dict[str, Any] | None = None
         self.alpha_runtime_plan_id: str | None = None
 
-    def _runtime_update_activated(self, expected_version: str) -> None:
+    def _runtime_update_activated(self, expected_version: str, certification_status: str) -> None:
         """Refresh every renderer-visible provider fact after a runtime switch."""
         connected = self.connect(MANAGED_OLLAMA_URL, 120, 300, "none", "")
         version = connected.get("version")
         if version != expected_version:
             raise ManagedRuntimeUpdateError("runtime-update-version-refresh-mismatch")
+        identity = self.alpha_setup.completed_setup_identity() if self.alpha_setup is not None else None
+        if identity is not None:
+            baseline = next((item for item in load_model_catalog()["models"] if item["id"] == identity["modelId"]), None)
+            if baseline is not None:
+                digest = identity.get("modelDigest", baseline["manifestDigest"])
+                with self.lock:
+                    installed = dict(self.model_digests)
+                if installed.get(baseline["name"]) == digest:
+                    selected = {**baseline, "manifestDigest": digest,
+                                "catalogDigestMatched": digest == baseline["manifestDigest"],
+                                "runtimeCertificationStatus": certification_status}
+                    bind_managed_model_decisions(connected, selected, installed)
+                    with self.lock:
+                        self.managed_model_selection = {
+                            "id": selected["id"], "name": selected["name"], "manifestDigest": digest,
+                            "catalogDigestMatched": selected["catalogDigestMatched"],
+                            "runtimeCertificationStatus": certification_status,
+                        }
 
     @staticmethod
     def _research_citation(value: object) -> dict[str, Any]:
@@ -2419,6 +2443,11 @@ class HavenState:
             progress.update(changes)
             progress["_updatedAt"] = time.monotonic()
 
+    def _managed_provider_operation(self, base_url):
+        if base_url == MANAGED_OLLAMA_URL and self.alpha_setup is not None:
+            return self.alpha_setup.lifecycle.operation(lambda code: WebRequestError(code, HTTPStatus.CONFLICT))
+        return nullcontext()
+
     def execute_model_install(self, approval_token: object) -> dict[str, Any]:
         if not isinstance(approval_token, str) or not RESEARCH_APPROVAL_TOKEN.fullmatch(approval_token):
             raise WebRequestError("model-install-approval-invalid", HTTPStatus.CONFLICT)
@@ -2484,7 +2513,7 @@ class HavenState:
 
         self.diagnostics.record("provider", "MODEL_DOWNLOAD_STARTED", "started")
         try:
-            with self.operation_lock:
+            with self.operation_lock, self._managed_provider_operation(base_url):
                 self.model_install_provider(base_url, model, authentication, update_from_provider)
                 self._update_model_install_progress(
                     approval_token,
@@ -2493,6 +2522,11 @@ class HavenState:
                     status="Download complete; verifying with Ollama",
                 )
                 tags = _provider_json(base_url, "/api/tags", 120, authentication=authentication)
+        except WebRequestError:
+            self._update_model_install_progress(
+                approval_token, phase="failed", status="Another local operation is running", terminal=True,
+            )
+            raise
         except (OSError, ProviderSecurityError) as error:
             self._update_model_install_progress(
                 approval_token, phase="failed", status="Model download stopped", terminal=True,
@@ -2525,6 +2559,12 @@ class HavenState:
             self.diagnostics.record("provider", "MODEL_DOWNLOAD_VERIFICATION_FAILED", "failed")
             raise WebRequestError("ollama-model-install-verification-failed", HTTPStatus.BAD_GATEWAY)
         with self.lock:
+            if self.base_url != base_url or self.authentication != authentication:
+                # Publish no inventory from an engine the user has replaced.
+                progress = self.model_install_progress.get(approval_token)
+                if progress is not None:
+                    progress.update(phase="failed", status="AI server connection changed", terminal=True)
+                raise WebRequestError("provider-session-changed", HTTPStatus.CONFLICT)
             self.models = tuple(sorted(installed))
             self.model_digests = model_digests
             self.model_sizes = reported_model_sizes(records)
@@ -3668,7 +3708,7 @@ class HavenState:
         image_support = "not-requested"
         self.diagnostics.record("text", "TEXT_GENERATION_STARTED", "started")
         try:
-            with self.operation_lock:
+            with self.operation_lock, self._managed_provider_operation(base_url):
                 if clean_images:
                     image_support = provider_image_support(
                         base_url, model, timeout_seconds, authentication,
@@ -3936,6 +3976,21 @@ class HavenState:
             "artifact": artifact,
         }
 
+    def shutdown_managed_runtime(self) -> bool:
+        if self.alpha_setup is None:
+            return True
+        owned = self.alpha_setup.process.is_running()
+        updating = (self.runtime_updates is not None and self.runtime_updates.thread is not None
+                    and self.runtime_updates.thread.is_alive())
+        if not self.alpha_setup.shutdown():
+            return False
+        if owned or updating:
+            with self.lock:
+                self.used_models = {item for item in self.used_models if item[0] != MANAGED_OLLAMA_URL}
+                if self.active_model is not None and self.active_model[0] == MANAGED_OLLAMA_URL:
+                    self.active_model = None
+        return True
+
     def unload_used_models(self) -> bool:
         self._cancel_idle_timer()
         with self.lock:
@@ -4027,12 +4082,20 @@ class HavenState:
         try:
             with self.lock:
                 installed_digests = dict(self.model_digests)
+            selected = {
+                **selected,
+                "manifestDigest": resumed.get("modelDigest", selected["manifestDigest"]),
+                "catalogDigestMatched": resumed.get("catalogDigestMatched", True),
+                "runtimeCertificationStatus": resumed.get("runtimeCertificationStatus", "certified"),
+            }
             bind_managed_model_decisions(connected, selected, installed_digests)
             with self.lock:
                 self.managed_model_selection = {
                     "id": selected["id"],
                     "name": selected["name"],
                     "manifestDigest": selected["manifestDigest"],
+                    "catalogDigestMatched": selected["catalogDigestMatched"],
+                    "runtimeCertificationStatus": selected["runtimeCertificationStatus"],
                 }
         except WebRequestError:
             self.alpha_setup.close()
@@ -4167,7 +4230,7 @@ class HavenWebServer(ThreadingHTTPServer):
         self._initialization_complete = True
 
     def _shutdown_after_last_browser(self) -> None:
-        if not self.state.unload_used_models():
+        if not self.state.shutdown_managed_runtime() or not self.state.unload_used_models():
             self.state.diagnostics.record(
                 "application", "BROWSER_CLOSE_MODEL_CLEANUP_FAILED", "failed",
             )
@@ -4216,10 +4279,11 @@ class HavenWebServer(ThreadingHTTPServer):
         if not self._initialization_complete:
             super().server_close()
             return
+        self.state.shutdown_managed_runtime()
         self.state.unload_used_models()
         self.state.clear_research()
         if self.state.alpha_setup is not None:
-            self.state.alpha_setup.close()
+            self.state.alpha_setup.shutdown()
         if self.state.macos_installed_ollama is not None:
             self.state.macos_installed_ollama.close()
         self.state.diagnostics.close()
@@ -4911,7 +4975,7 @@ class HavenRequestHandler(BaseHTTPRequestHandler):
             if self.path == "/api/shutdown":
                 if body:
                     raise WebRequestError("invalid-shutdown-fields")
-                unloaded = self.server.state.unload_used_models()
+                unloaded = self.server.state.shutdown_managed_runtime() and self.server.state.unload_used_models()
                 if not unloaded:
                     raise WebRequestError("model-cleanup-failed", HTTPStatus.BAD_GATEWAY)
                 self.server.state.diagnostics.record("application", "SHUTDOWN_REQUESTED", "started")

@@ -35,6 +35,24 @@ def assert_private(summary: dict) -> None:
 
 
 def main() -> int:
+    with tempfile.TemporaryDirectory(prefix="haven42-upgraded-diagnostics-") as raw:
+        root = log_root(Path(raw))
+        older = LOGS.DiagnosticLogger("0.4.0-alpha.1", root)
+        older.record("setup", "OLD_SETUP_EVENT", "failed")
+        older.close()
+        current = LOGS.DiagnosticLogger("0.4.0-alpha.2", root)
+        try:
+            assert current.summary()["available"]
+            report = current.save_support_report()
+            events = json.loads((root / "Reports" / report["fileName"]).read_text())["events"]
+            assert {item["appVersion"] for item in events} == {"0.4.0-alpha.1", "0.4.0-alpha.2"}
+            assert any(item["code"] == "OLD_SETUP_EVENT" for item in events)
+            bad = dict(events[0], appVersion="bad/private/path")
+            (root / "events.jsonl").write_text(json.dumps(bad) + "\n")
+            assert not current.summary()["available"]
+        finally:
+            current.close()
+    print("Cross-version diagnostic retention and invalid-version rejection passed.")
     # A failed export must not consume a report slot or leave a corrupt file.
     for answer in (False, True):
         for failure in (OSError(errno.ENOSPC, "synthetic disk full"), KeyboardInterrupt()):

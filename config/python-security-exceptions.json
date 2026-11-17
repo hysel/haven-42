@@ -48,7 +48,7 @@
       "path": "scripts/test-haven42-web.py",
       "rule": "B310",
       "line": 251,
-      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
+      "sourceSha256": "081c433db4c99e48d466ced95500ecaaced7ced0c9dbc8a8d85933b3809f79b1",
       "severity": "MEDIUM",
       "reason": "Local-web test harness requests the ephemeral loopback test server; source-bound test probe, not a production URL input."
     },
@@ -56,7 +56,7 @@
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
       "line": 555,
-      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
+      "sourceSha256": "081c433db4c99e48d466ced95500ecaaced7ced0c9dbc8a8d85933b3809f79b1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
@@ -64,7 +64,7 @@
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
       "line": 556,
-      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
+      "sourceSha256": "081c433db4c99e48d466ced95500ecaaced7ced0c9dbc8a8d85933b3809f79b1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
@@ -72,7 +72,7 @@
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
       "line": 559,
-      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
+      "sourceSha256": "081c433db4c99e48d466ced95500ecaaced7ced0c9dbc8a8d85933b3809f79b1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
@@ -80,7 +80,7 @@
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
       "line": 560,
-      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
+      "sourceSha256": "081c433db4c99e48d466ced95500ecaaced7ced0c9dbc8a8d85933b3809f79b1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
@@ -88,7 +88,7 @@
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
       "line": 572,
-      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
+      "sourceSha256": "081c433db4c99e48d466ced95500ecaaced7ced0c9dbc8a8d85933b3809f79b1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
@@ -96,7 +96,7 @@
       "path": "scripts/test-haven42-web.py",
       "rule": "B108",
       "line": 637,
-      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
+      "sourceSha256": "081c433db4c99e48d466ced95500ecaaced7ced0c9dbc8a8d85933b3809f79b1",
       "severity": "MEDIUM",
       "reason": "Hostile environment fixture verifies omission or replacement of untrusted temporary paths; injected process launcher does not execute those paths."
     },
@@ -104,15 +104,15 @@
       "path": "scripts/test-haven42-web.py",
       "rule": "B310",
       "line": 1037,
-      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
+      "sourceSha256": "081c433db4c99e48d466ced95500ecaaced7ced0c9dbc8a8d85933b3809f79b1",
       "severity": "MEDIUM",
       "reason": "Local-web test harness requests the ephemeral loopback test server; source-bound test probe, not a production URL input."
     },
     {
       "path": "scripts/test-haven42-web.py",
       "rule": "B104",
-      "line": 3315,
-      "sourceSha256": "50c80e746e9f455273aa58cc56ba10eb22dc86c65ca6aebce252c227b36664f1",
+      "line": 3326,
+      "sourceSha256": "081c433db4c99e48d466ced95500ecaaced7ced0c9dbc8a8d85933b3809f79b1",
       "severity": "MEDIUM",
       "reason": "Negative test requires wildcard server binding to fail before accepting connections."
     },
