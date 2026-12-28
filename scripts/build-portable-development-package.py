@@ -27,7 +27,7 @@ from alpha_release import ALPHA_1_VERSION, ALPHA_2_VERSION
 ROOT = Path(__file__).resolve().parent.parent
 APP_VERSION = ALPHA_2_VERSION if platform.system() == "Linux" else ALPHA_1_VERSION
 REQUIRED_PYTHON_VERSION = "3.14.6"
-REQUIRED_PYINSTALLER_VERSION = "6.21.0"
+REQUIRED_PYINSTALLER_VERSION = "6.22.3"
 LOCAL_BUILD_ENVIRONMENT = ".venv-build"
 RESOURCE_PATHS = (
     "web/static/index.html",
@@ -79,8 +79,8 @@ ALLOWED_PACKAGE_ENTRIES = {
 COMMON_BUILD_DISTRIBUTIONS = {
     "altgraph": ("0.17.5", "MIT"),
     "packaging": ("26.2", "Apache-2.0 OR BSD-2-Clause"),
-    "pyinstaller": ("6.21.0", "GPL-2.0-or-later WITH Bootloader-exception"),
-    "pyinstaller-hooks-contrib": ("2026.6", "GPL-2.0-or-later WITH Bootloader-exception"),
+    "pyinstaller": ("6.22.3", "GPL-2.0-or-later WITH Bootloader-exception"),
+    "pyinstaller-hooks-contrib": ("2026.11", "GPL-2.0-or-later WITH Bootloader-exception"),
     "setuptools": ("84.1.0", "MIT"),
 }
 PLATFORM_BUILD_DISTRIBUTIONS = {
@@ -97,7 +97,7 @@ LICENSE_EVIDENCE = {
     "CPYTHON-3.14.6-LICENSE.txt": "214919267ac05a769eed6c9e442432ab7cacf108774e4597b2d676c5dd12d020",
     "LIBFFI-3.4.4-LICENSE.txt": "2c9c2acb9743e6b007b91350475308aee44691d96aa20eacef8e199988c8c388",
     "OLLAMA-MIT-LICENSE.txt": "5934ed2ce0d15154bcdb9c85203210abac0da4314af34081e36df4599f90b226",
-    "PYINSTALLER-6.21.0-COPYING.txt": "571f650c741ae1f6d8b689ef639b02c93297b84cef32db7c5211674d7b6fc094",
+    "PYINSTALLER-6.22.3-COPYING.txt": "6b56d6f6115ce9c4e0b5ce1b1550fdfd32014a56c7c6398a3b104fdc1607f0c8",
 }
 PYTHON_DISTRIBUTIONS = {
     "windows-amd64": {
@@ -411,7 +411,7 @@ def third_party_notice(
         "PyInstaller embeds its bootloader, loader modules and selected runtime hooks in the executable.",
         "Bootloader and loader terms: GPL-2.0-or-later WITH Bootloader-exception.",
         "PyInstaller runtime hook terms: Apache-2.0.",
-        "See licenses/PYINSTALLER-6.21.0-COPYING.txt for the complete upstream terms.",
+        "See licenses/PYINSTALLER-6.22.3-COPYING.txt for the complete upstream terms.",
         "Ubuntu native-library copyright evidence is in licenses/UBUNTU-24.04-NATIVE-COPYRIGHTS.txt.",
         "That source-package evidence also describes tools and tests not shipped here.",
         "Other listed build tools are not necessarily embedded application dependencies.",

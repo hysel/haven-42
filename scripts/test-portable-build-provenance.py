@@ -99,7 +99,7 @@ def main() -> int:
 
     delegated_python = ROOT / ".venv-build" / "Scripts" / "python.exe"
     probe_result = MODULE.subprocess.CompletedProcess(
-        args=[], returncode=0, stdout="3.14.6\n6.21.0\n", stderr=""
+        args=[], returncode=0, stdout="3.14.6\n6.22.3\n", stderr=""
     )
     delegated_result = MODULE.subprocess.CompletedProcess(args=[], returncode=23)
     with (
@@ -138,14 +138,14 @@ def main() -> int:
         try:
             MODULE.delegate_to_repository_build_environment()
         except SystemExit as error:
-            assert "PyInstaller 6.21.0" in str(error)
+            assert "PyInstaller 6.22.3" in str(error)
         else:
             raise AssertionError("Wrong repository PyInstaller version was accepted.")
         assert run.call_count == 1
     passed += 1
 
     wrong_python_probe = MODULE.subprocess.CompletedProcess(
-        args=[], returncode=0, stdout="3.13.0\n6.21.0\n", stderr=""
+        args=[], returncode=0, stdout="3.13.0\n6.22.3\n", stderr=""
     )
     with (
         patch.object(MODULE, "installed_pyinstaller_version", return_value=None),
@@ -399,13 +399,13 @@ def main() -> int:
     assert MODULE.LICENSE_EVIDENCE["OLLAMA-MIT-LICENSE.txt"] == (
         "5934ed2ce0d15154bcdb9c85203210abac0da4314af34081e36df4599f90b226"
     )
-    assert MODULE.LICENSE_EVIDENCE["PYINSTALLER-6.21.0-COPYING.txt"] == (
-        "571f650c741ae1f6d8b689ef639b02c93297b84cef32db7c5211674d7b6fc094"
+    assert MODULE.LICENSE_EVIDENCE["PYINSTALLER-6.22.3-COPYING.txt"] == (
+        "6b56d6f6115ce9c4e0b5ce1b1550fdfd32014a56c7c6398a3b104fdc1607f0c8"
     )
     notice = MODULE.third_party_notice([], {"runtimeComponents": []})
     assert "PyInstaller embeds its bootloader" in notice
     assert "PyInstaller runtime hook terms: Apache-2.0." in notice
-    assert "licenses/PYINSTALLER-6.21.0-COPYING.txt" in notice
+    assert "licenses/PYINSTALLER-6.22.3-COPYING.txt" in notice
     assert "Every runtime component below is excluded" not in notice
     verifier_spec = importlib.util.spec_from_file_location(
         "portable_notice_verifier", ROOT / "scripts/verify-portable-development-artifacts.py",
@@ -417,7 +417,7 @@ def main() -> int:
     for marker in (
         "PyInstaller embeds its bootloader",
         "PyInstaller runtime hook terms: Apache-2.0.",
-        "licenses/PYINSTALLER-6.21.0-COPYING.txt",
+        "licenses/PYINSTALLER-6.22.3-COPYING.txt",
     ):
         try:
             verifier.verify_notice_text(notice.replace(marker, "removed"), {"buildDependencies": []}, {"runtimeComponents": []})
@@ -437,8 +437,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as temporary:
         destination = Path(temporary)
         MODULE.copy_package_license_evidence(destination)
-        assert MODULE.sha256(destination / "licenses/PYINSTALLER-6.21.0-COPYING.txt") == (
-            MODULE.LICENSE_EVIDENCE["PYINSTALLER-6.21.0-COPYING.txt"]
+        assert MODULE.sha256(destination / "licenses/PYINSTALLER-6.22.3-COPYING.txt") == (
+            MODULE.LICENSE_EVIDENCE["PYINSTALLER-6.22.3-COPYING.txt"]
         )
     passed += 1
 
