@@ -37,7 +37,7 @@ REQUIRED_EVIDENCE = {
     "CPYTHON-3.14.6-LICENSE.txt",
     "LIBFFI-3.4.4-LICENSE.txt",
     "OLLAMA-MIT-LICENSE.txt",
-    "PYINSTALLER-6.21.0-COPYING.txt",
+    "PYINSTALLER-6.22.3-COPYING.txt",
     "UBUNTU-24.04-NATIVE-COPYRIGHTS.txt",
     "THIRD-PARTY-NOTICES.txt",
     "build-provenance.json",
@@ -52,14 +52,14 @@ EXPECTED_LICENSE_EVIDENCE = {
     "CPYTHON-3.14.6-LICENSE.txt": "214919267ac05a769eed6c9e442432ab7cacf108774e4597b2d676c5dd12d020",
     "LIBFFI-3.4.4-LICENSE.txt": "2c9c2acb9743e6b007b91350475308aee44691d96aa20eacef8e199988c8c388",
     "OLLAMA-MIT-LICENSE.txt": "5934ed2ce0d15154bcdb9c85203210abac0da4314af34081e36df4599f90b226",
-    "PYINSTALLER-6.21.0-COPYING.txt": "571f650c741ae1f6d8b689ef639b02c93297b84cef32db7c5211674d7b6fc094",
+    "PYINSTALLER-6.22.3-COPYING.txt": "6b56d6f6115ce9c4e0b5ce1b1550fdfd32014a56c7c6398a3b104fdc1607f0c8",
 }
 EXPECTED_COMMON_BUILD_DEPENDENCIES = {
     "altgraph": ("0.17.5", "MIT"),
     "packaging": ("26.2", "Apache-2.0 OR BSD-2-Clause"),
-    "pyinstaller": ("6.21.0", "GPL-2.0-or-later WITH Bootloader-exception"),
+    "pyinstaller": ("6.22.3", "GPL-2.0-or-later WITH Bootloader-exception"),
     "pyinstaller-hooks-contrib": (
-        "2026.6", "GPL-2.0-or-later WITH Bootloader-exception",
+        "2026.11", "GPL-2.0-or-later WITH Bootloader-exception",
     ),
     "setuptools": ("84.1.0", "MIT"),
 }
@@ -344,7 +344,7 @@ def verify_notice_text(notices: str, inventory: dict, runtime_inventory: dict) -
     for marker in (
         "PyInstaller embeds its bootloader",
         "PyInstaller runtime hook terms: Apache-2.0.",
-        "licenses/PYINSTALLER-6.21.0-COPYING.txt",
+        "licenses/PYINSTALLER-6.22.3-COPYING.txt",
     ):
         if marker not in notices:
             raise ArtifactVerificationError("embedded-runtime-notice-missing")
@@ -429,7 +429,7 @@ def verify_evidence(directory: Path, expected_version: str | None = None) -> Non
             "pythonVersion", "pythonDistribution", "pyinstallerVersion",
         }
         or environment.get("pythonImplementation") != "CPython"
-        or environment.get("pyinstallerVersion") != "6.21.0"
+        or environment.get("pyinstallerVersion") != "6.22.3"
         or python_distribution != expected_python_distribution
         or not all(
             isinstance(environment.get(field), str) and environment[field]
@@ -758,10 +758,10 @@ def run_self_tests() -> None:
         )
         runtime_inventory["projectOwned"] = {"embeddedRuntimeComponents": [{
             "id": "pyinstaller-runtime-hooks", "name": "PyInstaller runtime hooks",
-            "version": "6.21.0", "license": "Apache-2.0", "containerFiles": ["haven42.exe"],
+            "version": "6.22.3", "license": "Apache-2.0", "containerFiles": ["haven42.exe"],
         }]}
         for supplied_components in ([], [{
-            "type": "library", "name": "PyInstaller runtime hooks", "version": "6.21.0",
+            "type": "library", "name": "PyInstaller runtime hooks", "version": "6.22.3",
             "scope": "required", "licenses": [{"expression": "MIT"}], "properties": [],
         }]):
             candidate_sbom = {**valid_sbom, "components": valid_sbom["components"] + supplied_components}

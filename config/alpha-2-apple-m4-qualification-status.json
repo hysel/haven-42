@@ -11,7 +11,7 @@
   "evidenceBindings": [
     {
       "path": "config/alpha-2-apple-silicon-16gib-qualification-plan.json",
-      "sha256": "baf81d71cea50c27260186a65c8ac0460b7c8045771cdaea09d06954c723df76"
+      "sha256": "31ee6c393cb2e37e3374a25d717cfb6b7f51b5024e2e6a6e7b7894ae4d5ce5af"
     },
     {
       "path": "config/alpha-2-apple-m4-16gib-model-qualification-result.json",
@@ -79,7 +79,7 @@
     },
     {
       "path": "config/alpha-2-apple-silicon-16gib-gemma4-12b-addendum-plan.json",
-      "sha256": "15ea679de809ade402f1cb127b91a9773b5e2304e00147de2242572faa2cacd2"
+      "sha256": "5a714243f9f2b057a97a314d40a9d7b6b660667a58a373ebffd657842893a743"
     },
     {
       "path": "config/alpha-2-apple-m4-gemma4-12b-model-qualification-result.json",

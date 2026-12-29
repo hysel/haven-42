@@ -28,8 +28,8 @@ def hashed_record(path: str, digest: str) -> dict:
 def distribution_records() -> list[dict]:
     return [
         hashed_record(
-            "licenses/PYINSTALLER-6.21.0-COPYING.txt",
-            "571f650c741ae1f6d8b689ef639b02c93297b84cef32db7c5211674d7b6fc094",
+            "licenses/PYINSTALLER-6.22.3-COPYING.txt",
+            "6b56d6f6115ce9c4e0b5ce1b1550fdfd32014a56c7c6398a3b104fdc1607f0c8",
         ),
         hashed_record(
             "licenses/UBUNTU-24.04-NATIVE-COPYRIGHTS.txt",
@@ -101,7 +101,7 @@ def main() -> int:
     embedded = result["projectOwned"]["embeddedRuntimeComponents"]
     assert [item["id"] for item in embedded] == ["pyinstaller-bootloader", "pyinstaller-runtime-hooks"]
     assert [item["license"] for item in embedded] == ["GPL-2.0-or-later WITH Bootloader-exception", "Apache-2.0"]
-    assert all(item["containerFiles"] == ["haven42.exe"] and item["version"] == "6.21.0" for item in embedded)
+    assert all(item["containerFiles"] == ["haven42.exe"] and item["version"] == "6.22.3" for item in embedded)
     assert [item["licenses"][0]["expression"] for item in embedded_sbom_components(result)] == [item["license"] for item in embedded]
     assert result["distributionEvidence"]["fileCount"] == 8
     assert result["distributionEvidence"]["signingEligible"] is False

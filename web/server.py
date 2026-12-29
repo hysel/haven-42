@@ -89,6 +89,7 @@ from provider_security import (  # noqa: E402
     validate_local_base_url,
     validate_provider_authentication,
 )
+from model_family_picker import family_choices  # noqa: E402
 from model_catalog_search import (  # noqa: E402
     ModelSizeCache,
     load_bundled_model_sizes,
@@ -739,6 +740,9 @@ def build_model_decisions(
     catalog: dict[str, tuple[dict[str, Any], ...]],
     installed_digests: dict[str, str] | None = None,
     installed_sizes: dict[str, int] | None = None,
+    *,
+    hardware_snapshot: dict[str, Any] | None = None,
+    trust_scope: str | None = None,
 ) -> dict[str, Any]:
     installed = set(installed_models)
     digests = installed_digests or {}
@@ -818,6 +822,10 @@ def build_model_decisions(
         "catalogStatus": "ready" if catalog else "unavailable",
         "recommendations": recommendations,
         "modelOptions": options,
+        "reviewedModelFamilies": family_choices(
+            options, digests, CAPABILITY_PROMPTS,
+            fits=lambda name: assess_model_download_fit(name, hardware_snapshot, trust_scope)["hardwareFit"],
+        ),
         "downloadsPerformed": False,
     }
 
@@ -2569,7 +2577,12 @@ class HavenState:
             self.model_digests = model_digests
             self.model_sizes = reported_model_sizes(records)
             self.discovered_model_candidates.pop(model, None)
-        decisions = build_model_decisions(sorted(installed), self.model_recommendations, model_digests, reported_model_sizes(records))
+            snapshot = self.readiness_snapshot if time.monotonic() - self.readiness_created <= 300 else None
+            trust_scope = self.trust_scope
+        decisions = build_model_decisions(
+            sorted(installed), self.model_recommendations, model_digests, reported_model_sizes(records),
+            hardware_snapshot=snapshot, trust_scope=trust_scope,
+        )
         option = next(item for item in decisions["modelOptions"] if item["name"] == verified_model)
         self._update_model_install_progress(
             approval_token,
@@ -2587,6 +2600,7 @@ class HavenState:
             "verifiedByProviderCatalog": True,
             "selectedAutomatically": True,
             "modelOption": option,
+            "reviewedModelFamilies": decisions["reviewedModelFamilies"],
         }
 
     def public_status(self) -> dict[str, Any]:
@@ -3210,11 +3224,14 @@ class HavenState:
             "timeoutSeconds": timeout_seconds,
             "idleUnloadSeconds": idle_unload_seconds,
         }
-        result.update(build_model_decisions(models, self.model_recommendations, model_digests, reported_model_sizes(records)))
         try:
             candidate_snapshot = self.inspect_readiness(False)
         except WebRequestError:
             candidate_snapshot = None
+        result.update(build_model_decisions(
+            models, self.model_recommendations, model_digests, reported_model_sizes(records),
+            hardware_snapshot=candidate_snapshot, trust_scope=policy["trustScope"],
+        ))
         manual_candidates = qualified_chat_candidates(
             candidate_snapshot,
             policy["trustScope"],
@@ -3309,11 +3326,14 @@ class HavenState:
             "endpoint": base_url,
             "sessionResume": True,
         }
-        result.update(build_model_decisions(models, self.model_recommendations, model_digests, reported_model_sizes(records)))
         try:
             candidate_snapshot = self.inspect_readiness(False)
         except WebRequestError:
             candidate_snapshot = None
+        result.update(build_model_decisions(
+            models, self.model_recommendations, model_digests, reported_model_sizes(records),
+            hardware_snapshot=candidate_snapshot, trust_scope=trust_scope,
+        ))
         manual_candidates = qualified_chat_candidates(
             candidate_snapshot,
             trust_scope,
