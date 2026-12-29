@@ -1,5 +1,28 @@
 # Haven 42 repository instructions
 
+## Model development and lineage eligibility
+
+- Owner policy updated 2026-12-02: exclude models developed in China, including
+  derivatives with a China-developed base model. US development is not required.
+  Registry, download host, distributor, and quantizer locations do not establish
+  where a model was developed.
+- Apply this rule to defaults, discovery, search, installed-model selection, downloads,
+  inference, recommendations, tests, examples, roadmap items, documentation, and the
+  separate wiki. Do not retain ineligible model references in historical repository
+  records; preserve records outside both repositories before removing them.
+- Verify the original developer and any base-model lineage using primary sources.
+  Hold artifacts with unresolved development or lineage. The eligible-model
+  shortlist is Granite, Phi, OLMo, and Gemma; separate qualification and
+  deployment approvals remain required.
+- Origin eligibility does not grant hardware compatibility, task quality, coding-agent
+  suitability, or certification. Use retained evidence for eligible replacements;
+  record missing evidence and obtain authorization before new hardware-dependent runs.
+- This policy supersedes earlier instructions to preserve ineligible historical model
+  records inside the repository. Do not falsify measurements, transfer results to a
+  replacement model, delete users' installed models, or rewrite Git history as part of
+  this migration. Migration is not complete until active code, tests, generated outputs,
+  documentation, and the wiki have been audited and validated together.
+
 ## Model-family version certification
 
 - When the owner prompts for model-version research or certification, check official primary sources for newer families and versions of every model family in scope. Do not rely on mutable `latest` tags or community claims as release evidence.

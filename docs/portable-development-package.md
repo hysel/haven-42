@@ -25,7 +25,7 @@ rejects interpreters reached through symbolic links:
 These are build-host instructions only. People running the packaged Haven 42
 app do not install or manage Python, PyInstaller, Node.js, or a virtual
 environment. The final build command may use the ordinary system `python`: the
-builder accepts it only when isolated Python 3.14.6 and PyInstaller 6.21.0 are
+builder accepts it only when isolated Python 3.14.6 and PyInstaller 6.22.3 are
 both available there. Otherwise it validates and delegates automatically to
 the repository-local `.venv-build`. Stale per-user package metadata cannot
 make an incomplete system installation look usable. Missing, wrong-version,

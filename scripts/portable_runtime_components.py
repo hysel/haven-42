@@ -54,8 +54,8 @@ DISTRIBUTION_EVIDENCE_HASHES = {
     "licenses/UBUNTU-24.04-NATIVE-COPYRIGHTS.txt": (
         "b2d5a7874aa5a93400f347bd283fb2ce43d03c2e27d38e69e007d8eba9072cd0"
     ),
-    "licenses/PYINSTALLER-6.21.0-COPYING.txt": (
-        "571f650c741ae1f6d8b689ef639b02c93297b84cef32db7c5211674d7b6fc094"
+    "licenses/PYINSTALLER-6.22.3-COPYING.txt": (
+        "6b56d6f6115ce9c4e0b5ce1b1550fdfd32014a56c7c6398a3b104fdc1607f0c8"
     ),
     "LICENSE.txt": (
         "da343e362fb1cc2b46c07e179936040dcfe8e92de4aa6d61f2bd4a43486f3ccc"
@@ -357,9 +357,9 @@ def classify(
             "licenseScope": "Haven 42-authored code; embedded third-party code retains its own terms",
             "embeddedRuntimeComponents": [
                 {
-                    "id": component_id, "name": name, "version": "6.21.0",
+                    "id": component_id, "name": name, "version": "6.22.3",
                     "license": license_expression,
-                    "licenseEvidence": "licenses/PYINSTALLER-6.21.0-COPYING.txt",
+                    "licenseEvidence": "licenses/PYINSTALLER-6.22.3-COPYING.txt",
                     "containerFiles": [path for path in ("haven42", "haven42.exe") if path in seen],
                 }
                 for component_id, name, license_expression in (

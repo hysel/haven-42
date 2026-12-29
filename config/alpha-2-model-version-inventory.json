@@ -443,6 +443,38 @@
               "hardwareClass": "apple-silicon-high-unified-memory"
             }
           ]
+        },
+        {
+          "version": "1.5 30B",
+          "artifactStatus": "official-local-artifacts-metadata-verified",
+          "officialSource": "https://ollama.com/library/muse-glimmer-1.5/tags",
+          "qualificationState": "planned-awaiting-explicit-owner-start",
+          "candidates": [
+            {
+              "id": "muse-glimmer-15-30b-q4",
+              "model": "muse-glimmer-1.5:30b-q4_K",
+              "manifestDigest": "3f2693b5ab12fd2daa553a1ea6f1866cde3c0e3687283c31a637ffdff82e2edf",
+              "modelLayerDigest": "ded20b3bb3e98b9872a53e6e4c59b4b2e4c77d793c9559ac5c534d415addeb91",
+              "projectorLayerDigest": "7b7ccaf0d05732d42c6c41add16616086cffdf426c7c55b9460db82429da2827",
+              "draftLayerDigest": "f60ab6dee1087d830cea161e8b9aa0190fe4e1dd857a78caa892aa2664f461d2",
+              "configDigest": "417121d14e87ad08903923b0a9b11b439a08a8ecd89fee03682dff1ae286e22d",
+              "modelBytes": 15686273440,
+              "downloadBytes": 20395117478,
+              "quantization": "Q4_K",
+              "minimumOllamaVersion": "0.32.14",
+              "contextWindowTokens": 1048576,
+              "capabilities": [
+                "general.chat",
+                "content.write",
+                "content.summarize",
+                "vision",
+                "tools",
+                "thinking"
+              ],
+              "hardwareClass": "high-memory-single-gpu",
+              "runtimeRequirementReference": "config/alpha-2-model-runtime-requirements.json#muse-glimmer-15-30b-q4"
+            }
+          ]
         }
       ]
     },

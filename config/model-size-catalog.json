@@ -13,6 +13,7 @@
     "granite4.1:3b-q4_K_M": 2100000000,
     "granite4.1:8b-q4_K_M": 5300000000,
     "lfm2.5:8b": 5200000000,
+    "llama3.2:1b-instruct-q4_K_M": 808000000,
     "llama3.2:3b-instruct-q4_K_M": 2000000000,
     "minicpm-v4.6:1b": 1600000000,
     "ministral-3:3b-instruct-2512-q4_K_M": 3000000000,
