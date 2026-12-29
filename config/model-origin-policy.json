@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "policyId": "haven42.us-model-developers",
+  "reviewedOn": "2026-12-01",
+  "scope": "original-developer-and-base-model-lineage",
+  "defaultDecision": "deny",
+  "eligibilityIsQualification": false,
+  "organizations": [
+    {
+      "id": "ibm",
+      "name": "International Business Machines Corporation",
+      "country": "US",
+      "locationSource": "https://www.ibm.com/contact/global"
+    },
+    {
+      "id": "microsoft",
+      "name": "Microsoft Corporation",
+      "country": "US",
+      "locationSource": "https://www.microsoft.com/investor/reports/ar26/index.html"
+    }
+  ],
+  "artifacts": [
+    {
+      "model": "granite4.1:3b-q4_K_M",
+      "manifestDigest": "6fd349357287c7ffc9e38189a93b48ea175d24fc566b38f09cfc564fb7f303eb",
+      "developer": "ibm",
+      "baseModelDevelopers": ["ibm"],
+      "developmentSource": "https://www.ibm.com/granite/docs/models/granite4-1",
+      "artifactSource": "https://ollama.com/library/granite4.1:3b-q4_K_M"
+    },
+    {
+      "model": "granite4.1:8b-q4_K_M",
+      "manifestDigest": "444af1c4b2fedd6b54041aca558e7300b0b3d5c0468c44619126240323ba2852",
+      "developer": "ibm",
+      "baseModelDevelopers": ["ibm"],
+      "developmentSource": "https://www.ibm.com/granite/docs/models/granite4-1",
+      "artifactSource": "https://ollama.com/library/granite4.1:8b-q4_K_M"
+    },
+    {
+      "model": "granite4.1:30b",
+      "manifestDigest": "3f3e5df8a021439fd6f867a0e526bdc303cac79c811201cb6bac193298cb9fcd",
+      "developer": "ibm",
+      "baseModelDevelopers": ["ibm"],
+      "developmentSource": "https://www.ibm.com/granite/docs/models/granite4-1",
+      "artifactSource": "https://ollama.com/library/granite4.1:30b"
+    },
+    {
+      "model": "phi4-mini:3.8b-q4_K_M",
+      "manifestDigest": "78fad5d182a7c33065e153a5f8ba210754207ba9d91973f57dffa7f487363753",
+      "developer": "microsoft",
+      "baseModelDevelopers": ["microsoft"],
+      "developmentSource": "https://huggingface.co/microsoft/Phi-4-mini-instruct",
+      "artifactSource": "https://ollama.com/library/phi4-mini:3.8b-q4_K_M"
+    }
+  ]
+}

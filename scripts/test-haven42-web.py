@@ -779,7 +779,7 @@ def main() -> int:
     matching_candidates = WEB.qualified_chat_candidates(
         matching_snapshot, "loopback", "0.32.14", qualified_profiles,
     )
-    assert len(matching_candidates) == 14
+    assert len(matching_candidates) == 15
     assert {item["name"] for item in matching_candidates} >= {"qwen3.5:4b", "qwen3.5:9b"}
     assert [item["name"] for item in matching_candidates if item["automatic"]] == ["qwen3.5:9b"]
     assert [item["name"] for item in matching_candidates if item["recommended"]] == ["qwen3.5:9b"]
@@ -2301,7 +2301,7 @@ def main() -> int:
         assert exact_hardware["status"] == "exact-profile"
         assert exact_hardware["profile"]["hardware"] == "AMD Radeon RX 7800 XT 16 GB"
         assert exact_hardware["profile"]["recommendedModel"] == "qwen3.5:9b"
-        assert len(exact_hardware["options"]) == 14
+        assert len(exact_hardware["options"]) == 15
         exact_qwen = next(item for item in exact_hardware["options"] if item["name"] == "qwen3.5:9b")
         assert exact_qwen["status"] == "installed" and exact_qwen["installCommand"] is None
         assert exact_qwen["recommended"] is True
@@ -3582,7 +3582,7 @@ def main() -> int:
         assert '<label id="model-label" for="model">Conversation model</label>' in html
         assert "Browse models" in html
         assert 'byId("open-models-from-chat").addEventListener("click", () => {' in javascript
-        assert 'chat: Object.freeze({\n    label: "Chat",\n    revision: 13,' in javascript
+        assert 'chat: Object.freeze({\n    label: "Chat",\n    revision: 14,' in javascript
         assert 'models: Object.freeze({\n    label: "Models",\n    revision: 6,' in javascript
         assert 'system: Object.freeze({\n    label: "System",\n    revision: 6,' in javascript
         assert "Tested on matching hardware · download requires approval" in javascript

@@ -80,12 +80,12 @@ const LAST_SECTION_STORAGE_KEY = "haven42.last-section.v1";
 const SECTION_TOURS = Object.freeze({
   chat: Object.freeze({
     label: "Chat",
-    revision: 13,
+    revision: 14,
     panelId: "text-panel",
     returnId: "capability-title",
     steps: Object.freeze([
       { target: ".rail", title: "Move around Haven 42", description: "Use this menu to open Chat, Models, System, or About. Each section has its own short help tour." },
-      { target: ".conversation-toolbar", title: "Choose your conversation model", description: "Open the model picker to search installed and recommended models, or keep Automatic. Uninstalled choices require download approval. Open Settings for task type, text size, or a new task." },
+      { target: ".conversation-toolbar", title: "Choose your conversation model", description: "Open the model picker to see the four reviewed model families and the exact installed model each would use. You can also keep Automatic or browse other models. Downloads still require approval." },
       { target: "#messages", title: "Your conversation comes first", description: "Questions and answers use the main area of this page. Haven 42 follows new replies unless you scroll up to review an earlier message." },
       { target: ".composer-surface", title: "Write and attach files", description: "Type your request here, press Enter to send, or use Shift+Enter for a new line. Attachments stay in memory for the current task, and the Keep setting controls prompt recall for this session." },
       { target: "#research-tools", title: "Research with explicit approval", description: "Choose Wikipedia or a wider-web browser search. Haven 42 shows the exact search words before every request, never lets the AI browse on its own, and keeps in-app research only in memory." },
@@ -159,6 +159,7 @@ const state = {
   modelSelections: {},
   recommendations: {},
   modelOptions: [],
+  reviewedModelFamilies: [],
   testedModelOptions: [],
   testedModelCatalog: null,
   testedModelRequestId: 0,
@@ -1688,6 +1689,7 @@ async function executeModelInstall() {
       || !result.modelOption.capabilityStatus
     ) throw new Error("invalid-model-install-result");
     state.modelOptions = [...state.modelOptions.filter((item) => ![model, installedName].includes(item.name)), result.modelOption];
+    state.reviewedModelFamilies = result.reviewedModelFamilies || [];
     // A completed download now belongs to the installed-model catalog. Remove
     // its transient public-search entry so later hardware checks do not mistake
     // it for an active public-search result and leave the status stuck on
@@ -2049,6 +2051,7 @@ function showPostRemovalExperience() {
   state.connected = false;
   state.providerConfig = null;
   state.modelOptions = [];
+  state.reviewedModelFamilies = [];
   state.testedModelRequestId += 1;
   state.testedModelOptions = [];
   state.testedModelCatalog = null;
@@ -3251,6 +3254,9 @@ function selectedModel(capabilityId) {
     const recommendation = state.recommendations[capabilityId];
     return recommendation?.automatic ? recommendation.model : "";
   }
+  if (selection.family && !state.reviewedModelFamilies.some(item =>
+    item.id === selection.family && item.choices[capabilityId] === selection.model
+  )) return "";
   return state.modelOptions.some((item) => item.name === selection.model)
     ? selection.model
     : "";
@@ -3576,11 +3582,11 @@ function initializeChatModelPicker() {
       row.setAttribute("aria-pressed", String(option.selected));
       const title = document.createElement("strong");
       const detail = document.createElement("span");
-      const name = option.value.replace(/^(?:manual|candidate):/u, "");
-      title.textContent = option.value === "automatic" ? "Automatic · recommended choice" : name;
+      const name = option.dataset.exactModel || option.value.replace(/^(?:manual|candidate):/u, "");
+      title.textContent = option.value === "automatic" ? "Automatic · recommended choice" : option.dataset.familyLabel || name;
       const item = [...state.modelOptions, ...state.qualifiedModelCandidates, ...state.testedModelOptions].find(item => item.name === name);
-      const description = option.textContent.startsWith(`${name} — `) ? option.textContent.slice(name.length + 3) : option.textContent;
-      detail.textContent = `${option.selected ? "Selected · " : ""}${option.value.startsWith("manual:") ? "Installed · " : ""}${description}${option.value === "automatic" ? "" : ` · ${modelSizeLabel(item)}`}${option.value.startsWith("candidate:") ? " · Review download" : ""}`;
+      const description = option.dataset.familyDetail || (option.textContent.startsWith(`${name} — `) ? option.textContent.slice(name.length + 3) : option.textContent);
+      detail.textContent = `${option.selected ? "Selected · " : ""}${option.value.startsWith("manual:") ? "Installed · " : ""}${description}${item ? ` · ${modelSizeLabel(item)}` : ""}${option.value.startsWith("candidate:") ? " · Review download" : ""}`;
       row.append(title, detail);
       row.addEventListener("click", () => {
         if (select.disabled) return;
@@ -3638,6 +3644,7 @@ function renderModelSelect() {
   let selection = state.modelSelections[capabilityId];
   if (!selection || (
     selection.mode === "manual"
+    && !selection.family
     && !state.modelOptions.some((item) => item.name === selection.model)
   )) {
     selection = { mode: recommendation?.automatic ? "automatic" : "none", model: null };
@@ -3654,6 +3661,23 @@ function renderModelSelect() {
     : "Automatic — no validated model installed";
   automatic.disabled = !recommendation?.automatic;
   select.append(automatic);
+
+  const families = document.createElement("optgroup");
+  families.label = "Reviewed model families";
+  for (const family of state.reviewedModelFamilies) {
+    const name = family.choices[capabilityId];
+    const option = document.createElement("option");
+    option.value = `family:${family.id}`;
+    option.dataset.familyLabel = family.label;
+    option.dataset.exactModel = name || "";
+    option.dataset.familyDetail = name
+      ? `${name} · installed · qualification pending`
+      : "No matching reviewed revision installed";
+    option.textContent = `${family.label} — ${option.dataset.familyDetail}`;
+    option.disabled = !name;
+    families.append(option);
+  }
+  if (families.childElementCount) select.append(families);
 
   if (state.modelOptions.length > 0) {
     const advanced = document.createElement("optgroup");
@@ -3707,11 +3731,15 @@ function renderModelSelect() {
   if (selection.mode === "automatic" && recommendation?.automatic) {
     select.value = "automatic";
   } else if (selection.mode === "manual") {
-    select.value = `manual:${selection.model}`;
+    const family = state.reviewedModelFamilies.find(item => item.id === selection.family
+      && item.choices[capabilityId] === selection.model);
+    if (selection.family && !family) select.selectedIndex = -1;
+    else select.value = family ? `family:${family.id}` : `manual:${selection.model}`;
   } else {
     select.selectedIndex = recommendation?.automatic ? 0 : -1;
   }
   const model = selectedModel(capabilityId);
+  const familyUnavailable = Boolean(selection.family && !model);
   byId("current-model-name").textContent = model || "No model selected";
   const status = selection.mode === "manual"
     ? state.modelOptions.find((item) => item.name === model)?.capabilityStatus[capabilityId]
@@ -3726,7 +3754,9 @@ function renderModelSelect() {
       : "Available · not tested for this task";
   byId("model-state").textContent = model
     ? `${selectedStatusLabel} · ${model}`
-    : `No suitable installed model found · add ${recommendation?.model || "a recommended model"}, then connect again`;
+    : familyUnavailable
+      ? "The selected family model is no longer available for this task. Choose a model to continue."
+      : `No suitable installed model found · add ${recommendation?.model || "a recommended model"}, then connect again`;
   const mode = byId("model-selection-mode");
   mode.textContent = selection.mode === "manual" ? "Manual" : "Automatic";
   mode.classList.toggle("manual", selection.mode === "manual");
@@ -5520,6 +5550,7 @@ function applyProviderConnection(result, endpoint, timeoutSeconds, idleUnloadSec
   renderProviderTransportWarning(result.trustScope, result.transportScheme);
   state.recommendations = result.recommendations || {};
   state.modelOptions = result.modelOptions || [];
+  state.reviewedModelFamilies = result.reviewedModelFamilies || [];
   state.qualifiedModelCandidates = result.manualModelCandidates || [];
   const hardwareDefault = state.qualifiedModelCandidates.find((item) => item.recommended);
   const installedHardwareDefault = hardwareDefault
@@ -5571,6 +5602,7 @@ function applyProviderConnection(result, endpoint, timeoutSeconds, idleUnloadSec
     const selection = state.modelSelections[capabilityId];
     if (!selection || (
       selection.mode === "manual"
+      && !selection.family
       && !state.modelOptions.some((item) => item.name === selection.model)
     ) || selection.mode === "none") {
       state.modelSelections[capabilityId] = {
@@ -6224,6 +6256,16 @@ byId("use-recommended-model").addEventListener("click", () => {
 });
 byId("model").addEventListener("change", () => {
   const value = byId("model").value;
+  if (value.startsWith("family:")) {
+    const family = state.reviewedModelFamilies.find(item => `family:${item.id}` === value);
+    const model = family?.choices[state.capabilityId];
+    if (!model || !state.modelOptions.some(item => item.name === model)) return;
+    state.modelSelections[state.capabilityId] = { mode: "manual", model, family: family.id };
+    clearPromptHistory();
+    clearContextFiles();
+    renderModelSelect();
+    return;
+  }
   if (value.startsWith("candidate:")) {
     const model = value.slice("candidate:".length);
     const candidate = state.qualifiedModelCandidates.find((item) => item.name === model)
