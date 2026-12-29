@@ -1423,7 +1423,7 @@ try {
     focused: document.activeElement.id,
     backgroundInert: document.querySelector('.shell').inert,
   })`);
-  if (dismissedTour.state.chat !== 13 || dismissedTour.focused !== "capability-title" || dismissedTour.backgroundInert) {
+  if (dismissedTour.state.chat !== 14 || dismissedTour.focused !== "capability-title" || dismissedTour.backgroundInert) {
     throw new Error(`section-tour-dismissal:${JSON.stringify(dismissedTour)}`);
   }
   const sectionTourCounts = {models: 5, system: 6, about: 4};
@@ -1458,7 +1458,7 @@ try {
   const allTourState = await cdp.evaluate("JSON.parse(localStorage.getItem('haven42.section-tours.v1'))");
   if (
     Object.values(allTourState).length !== 4
-    || allTourState.chat !== 13
+    || allTourState.chat !== 14
     || allTourState.models !== 6
     || allTourState.system !== 6
     || allTourState.about !== 2
@@ -1505,7 +1505,7 @@ try {
       stored: JSON.parse(localStorage.getItem('haven42.section-tours.v1')).chat,
     };
   })()`);
-  if (!staleBooleanTour.visible || staleBooleanTour.stored !== 13) {
+  if (!staleBooleanTour.visible || staleBooleanTour.stored !== 14) {
     throw new Error(`stale-boolean-section-tour:${JSON.stringify(staleBooleanTour)}`);
   }
   checks += 41;
@@ -1984,6 +1984,47 @@ try {
   })()`);
   if (Object.values(headerModelPicker).some(value => value !== true)) throw new Error('chat-header-model-picker:' + JSON.stringify(headerModelPicker));
   checks += 10;
+  const reviewedFamilies = await cdp.evaluate(`(() => {
+    const options = [...document.querySelectorAll('#model option[data-family-label]')];
+    return options.map(option => [option.dataset.familyLabel, option.disabled]);
+  })()`);
+  if (JSON.stringify(reviewedFamilies) !== JSON.stringify([
+    ['IBM Granite', true], ['Microsoft Phi', true], ['Ai2 OLMo', true], ['Google Gemma', true],
+  ])) throw new Error('family-picker:' + JSON.stringify(reviewedFamilies));
+  checks += 1;
+  const reviewedSelection = await cdp.evaluate(`(async () => {
+    const capability = state.capabilityId;
+    const savedFamilies = state.reviewedModelFamilies;
+    const savedSelection = state.modelSelections[capability];
+    const name = state.modelOptions[0].name;
+    const select = document.querySelector('#model');
+    const trigger = document.querySelector('#chat-model-trigger');
+    try {
+      state.reviewedModelFamilies = savedFamilies.map(family => family.id === 'granite'
+        ? {...family, choices: {...family.choices, [capability]: name}} : family);
+      renderModelSelect();
+      trigger.click();
+      await new Promise(resolve => setTimeout(resolve, 60));
+      const choice = document.querySelector('[data-model-value="family:granite"]');
+      const showsExactModel = choice?.textContent.includes(name) && !choice.disabled;
+      choice?.click();
+      const selected = selectedModel(capability) === name && select.value === 'family:granite';
+      const focusReturned = document.activeElement === trigger;
+      state.reviewedModelFamilies = savedFamilies;
+      renderModelSelect();
+      const staleChoiceBlocked = !selectedModel(capability)
+        && document.querySelector('#send-button').disabled
+        && document.querySelector('#model-state').textContent.includes('no longer available');
+      return {showsExactModel, selected, focusReturned, staleChoiceBlocked};
+    } finally {
+      state.reviewedModelFamilies = savedFamilies;
+      state.modelSelections[capability] = savedSelection;
+      renderModelSelect();
+    }
+  })()`);
+  if (Object.values(reviewedSelection).some(value => value !== true))
+    throw new Error('family-selection:' + JSON.stringify(reviewedSelection));
+  checks += 4;
   await cdp.evaluate("document.querySelector('#chat-model-trigger').click()");
   await delay(60);
   await cdp.call('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});

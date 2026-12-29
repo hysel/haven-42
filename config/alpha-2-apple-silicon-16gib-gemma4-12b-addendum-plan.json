@@ -5,7 +5,7 @@
   "status": "qualification-only-no-product-promotion",
   "inventoryBinding": {
     "path": "config/alpha-2-model-version-inventory.json",
-    "canonicalSha256": "3ce33553ff93e8ff8017074d3c19c3960a9b07bb4ecb097a216517b9cd7a75ea"
+    "canonicalSha256": "81e87bdd96b37a379031f4f490692bd8ea1d1d153b21c1089a456466e9c1fb73"
   },
   "runtime": {
     "provider": "ollama",
