@@ -85,7 +85,7 @@ def main() -> int:
     )
     require(
         "azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e" in sign_job,
-        "Azure login must be pinned to the reviewed v3.1.0 commit.",
+        "Azure login must be pinned to the reviewed v3.1.1 commit.",
     )
     require(
         "azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82"
